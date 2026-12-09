@@ -132,14 +132,12 @@ def list_items():
 
 
 @app.post("/api/keywords")
-@staff_only
 def keywords():
     j = request.get_json(silent=True) or {}
     return jsonify(keywords=make_keywords(clip(j.get("title"), 80), clip(j.get("desc"), 2000)))
 
 
 @app.post("/api/items")
-@staff_only
 def add_item():
     f = request.form
     title, loc = clip(f.get("title"), 80), clip(f.get("location"), 100)
