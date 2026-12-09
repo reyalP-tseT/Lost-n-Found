@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campus Lost &amp; Found Library</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--ink:#0f1f24;--mute:#63757b;--line:#e4e9ec;--brand:#0f3a43;--brand-ink:#fff;--amber:#f2b632;--amber-ink:#2a1e00;--green:#1f9d6b;--green-bg:#e3f6ee;--amber-bg:#fff2d3;--chip:#eef2f4;--warn:#8a5a00;--warnbg:#fff3d6;--shadow:0 1px 2px rgba(15,31,36,.05),0 8px 24px rgba(15,31,36,.07);color-scheme:light;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="dark"]{--bg:#0d181b;--surface:#15252a;--ink:#e8f0f2;--mute:#8fa5ab;--line:#25373c;--brand:#4fb8b0;--brand-ink:#06201f;--green:#4cc794;--green-bg:#17372c;--amber-bg:#3a2d10;--chip:#1e3136;--warn:#f2c46b;--warnbg:#3a2d10;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.3);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3,.brand b{font-family:"Bricolage Grotesque","Public Sans",system-ui,sans-serif;letter-spacing:-.02em}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.in{max-width:1080px;margin:0 auto;padding:0 20px}
+.hide{display:none!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 98%,transparent);border-bottom:1px solid var(--line);padding:max(10px,env(safe-area-inset-top,0px)) 20px 10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:36px;height:36px;padding:7px;border-radius:11px;background:var(--brand);stroke:var(--brand-ink);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.brand span{display:flex;flex-direction:column;line-height:1.15}.brand b{font-size:1.1rem}.brand small{color:var(--mute);font-size:.8rem}
+nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 16px;border-radius:999px;transition:background .15s,border-color .15s,box-shadow .15s}
+button:hover{border-color:var(--mute)}
+button:disabled{opacity:.55;cursor:default}
+header.top button{border-color:transparent;background:transparent;color:var(--mute)}
+header.top button:hover{background:var(--chip);color:var(--ink)}
+header.top button.on{background:var(--chip);color:var(--ink)}
+button.primary,header.top button.primary{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:600}
+button.primary:hover{filter:brightness(1.12)}
+button.link{border:0;background:none;color:var(--mute);text-decoration:underline;padding:4px 8px}
+#nTheme{padding:8px 10px;display:grid;place-items:center}#nTheme svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hero{padding:44px 0 6px}
+.hero h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.04;margin:0 0 10px;font-weight:800;max-width:16ch}
+.hero p{margin:0 0 24px;color:var(--mute);font-size:1.05rem;max-width:50ch}
+.searchbox{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 22px;box-shadow:var(--shadow)}
+.searchbox svg{width:22px;height:22px;stroke:var(--mute);fill:none;stroke-width:2;stroke-linecap:round}
+.searchbox input{border:0;background:transparent;font-size:1.1rem;padding:13px 0;width:100%;color:var(--ink);outline:none;border-radius:0}
+.searchbox input:focus,.searchbox input:focus-visible{box-shadow:none;border:0;outline:none}
+.searchbox:focus-within{border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 18%,transparent)}
+.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:18px}
+.filters label{margin:0;font-size:.78rem;font-weight:600;color:var(--mute);display:flex;flex-direction:column;gap:5px;flex:1;min-width:140px}
+.filters input,.filters select{background:var(--surface);border-radius:999px;padding:9px 16px}
+.seg{display:flex;background:var(--chip);border-radius:999px;padding:4px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--mute);padding:6px 14px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(15,31,36,.15)}
+.listhead{display:flex;justify-content:space-between;align-items:center;padding-top:30px;padding-bottom:12px;color:var(--mute);font-size:.9rem}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 16%,transparent)}
+input[type=radio]{width:auto}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-weight:600;font-size:.88rem;margin:16px 0 6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px;padding-bottom:48px}
+.card{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line)}
+.media{position:relative;margin:8px 8px 0}
+.media img,.noimg{width:100%;height:180px;object-fit:cover;display:block;border-radius:12px;background:var(--chip)}
+.noimg{display:grid;place-items:center;color:var(--mute)}
+.noimg svg{width:44px;height:44px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+.pill{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 9px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--surface);box-shadow:0 1px 4px rgba(15,31,36,.2)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.is-claimed .pill i{background:var(--green)}.is-claimed .pill{color:var(--green)}
+.ref{position:absolute;top:10px;right:10px;font-size:.75rem;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(15,31,36,.62);color:#fff;font-variant-numeric:tabular-nums}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.body h3{margin:0;font-size:1.25rem;line-height:1.2}
+.meta{margin:0;display:flex;gap:7px;align-items:center;color:var(--mute);font-size:.88rem}
+.desc{margin:4px 0;font-size:.95rem}
+.where{margin:4px 0 2px;display:flex;gap:8px;align-items:center;font-weight:600;font-size:.9rem;padding:8px 12px;border-radius:12px;background:var(--amber-bg)}
+.is-claimed .where{background:var(--green-bg);color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{background:var(--chip);border-radius:999px;padding:2px 11px;font-size:.8rem;display:inline-flex;gap:6px;align-items:center;color:var(--ink);border:0}
+.chip.click{cursor:pointer}.chip.click:hover{background:var(--brand);color:var(--brand-ink)}
+.chip button{border:0;background:none;padding:0;color:var(--mute);font-size:1rem;line-height:1}
+details{font-size:.85rem;color:var(--mute);margin-top:4px}summary{cursor:pointer}
+.hist{margin:6px 0 0;padding-left:18px}
+.actions{margin-top:auto;padding-top:10px}.actions button{width:100%}
+.empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:64px 16px;color:var(--mute);text-align:center}
+.empty svg{width:56px;height:56px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+.empty strong{color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.25rem}
+.banner{background:var(--warnbg);color:var(--warn);padding:10px 16px;border-radius:12px;margin:14px 0 0;font-size:.92rem}
+.form{display:grid;grid-template-columns:280px 1fr;gap:28px;background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:26px;margin:32px auto 48px}
+.form h1{margin:0 0 4px;font-size:1.9rem}.form .sub{margin:0;color:var(--mute)}
+.drop{display:grid;place-items:center;text-align:center;min-height:260px;border:2px dashed var(--line);border-radius:16px;background:var(--bg);color:var(--mute);cursor:pointer;overflow:hidden;padding:12px;margin:0}
+.drop:hover,.drop:focus-within{border-color:var(--brand)}
+.drop img{max-width:100%;max-height:320px;border-radius:10px}
+.drop img:not(.hide)+span{display:none}
+.drop svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;display:block;margin:0 auto 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.muted,.meta2{color:var(--mute);font-size:.88rem}
+.overlay{position:fixed;inset:0;background:rgba(10,24,28,.5);display:grid;place-items:center;padding:16px;z-index:20}
+.modal{background:var(--surface);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:24px;max-width:440px;width:100%;max-height:90vh;overflow:auto}
+.modal h3{font-size:1.3rem;margin-top:0}
+
+/* motion: opacity and transform only, played once per view */
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.96) translateY(6px)}}
+.hero{position:relative}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(color-mix(in srgb,var(--ink) 11%,transparent) 1px,transparent 1.3px);background-size:22px 22px;-webkit-mask-image:linear-gradient(#000 20%,transparent);mask-image:linear-gradient(#000 20%,transparent)}
+.hero .in{position:relative}
+.hero h1{animation:rise .55s ease backwards}
+.hero p{animation:rise .55s .08s ease backwards}
+.searchbox{animation:rise .55s .16s ease backwards}
+.filters{animation:rise .55s .24s ease backwards}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:20px;animation:fade .8s .4s ease backwards}
+.stat{display:inline-flex;align-items:baseline;gap:7px;color:var(--mute);font-size:.88rem}
+.stat b{font:800 1.35rem "Bricolage Grotesque",system-ui,sans-serif;color:var(--ink)}
+.stat i{width:8px;height:8px;border-radius:50%;background:var(--amber);align-self:center}
+.stat.g i{background:var(--green)}
+.card{transition:transform .22s ease,border-color .22s ease}
+.card:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
+.card.enter{animation:rise .5s var(--d,0ms) ease backwards}
+.media img{transition:opacity .4s ease}
+.form{animation:rise .45s ease backwards}
+.overlay{animation:fade .2s ease backwards}
+.modal{animation:pop .25s ease backwards}
+.chip.click{transition:background .15s,color .15s}
+button:active{transform:scale(.97)}
+@media (max-width:720px){.form{grid-template-columns:1fr;padding:18px}.drop{min-height:150px}.hero{padding-top:28px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></style></style>
+<script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("lf-theme")==="dark"?"dark":"light")}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9l5-5h15a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><circle cx="16" cy="10" r="2"/><path d="M11 18h10M11 23h6"/></svg><span><b>Lost &amp; Found Library</b><small id="campus"></small></span></div>
+  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
+</header>
+<div id="banner" class="in"></div>
+<main id="view"></main>
+<div id="modalHost"></div>
+<script>
+const CAMPUS = {{ campus|tojson }};
+const LOCS = {{ locs|tojson }};
+const HOLD = {{ holds|tojson }};
+
+const STOP = new Set("the a an and or of in on at to for with was were is are it its this that found left near by from my had has have been being under over into onto very some one two lost item looks like there their them his her".split(" "));
+const SYN = {phone:["smartphone","mobile"],iphone:["phone","smartphone"],android:["phone"],bottle:["flask","tumbler","drink"],flask:["bottle"],wallet:["purse","cardholder"],purse:["wallet","bag"],bag:["backpack","satchel"],backpack:["bag","rucksack"],keys:["keychain","keyring"],key:["keychain"],glasses:["eyeglasses","spectacles"],earbuds:["headphones","airpods"],airpods:["earbuds","headphones"],headphones:["earphones","audio"],laptop:["computer","notebook"],charger:["cable","adapter"],umbrella:["rain"],jacket:["coat","clothing"],hoodie:["sweater","clothing"],sweater:["hoodie","clothing"],id:["card","identification"],card:["id"],calculator:["math"],watch:["wristwatch"],book:["textbook"],textbook:["book"],notebook:["notes"]};
+document.addEventListener("click",e=>{if(e.target.closest("#nTheme")){const d=document.documentElement.getAttribute("data-theme")!=="dark";document.documentElement.setAttribute("data-theme",d?"dark":"light");try{localStorage.setItem("lf-theme",d?"dark":"light")}catch(x){}}});
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today = () => new Date().toISOString().slice(0,10);
+const fmt = d => { try{return new Date(d+"T00:00:00").toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"})}catch(e){return d} };
+
+const ICON={
+pin:'<svg class="i" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+cal:'<svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+check:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>',
+shelf:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v12H4z"/><path d="M9 20v-6h6v6"/></svg>',
+bag:'<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
+box:'<svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/></svg>',
+cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'};
+let fx=true, items=[], view="browse", staff=false, sb=null;
+let F={q:"",from:"",to:"",loc:"",status:""};
+let draft={kw:[],blob:null};
+const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':"";
+
+/* ---------- data ---------- */
+const api=async(path,opts)=>{const r=await fetch(path,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||r.statusText);return d;};
+const jpost=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+async function load(){try{items=(await api("/api/items")).items;banner("");render(true);}catch(e){banner("Could not load items: "+e.message);}}
+function setStaff(s){staff=s;$("#nAdd").classList.toggle("hide",!s);$("#nAuth").textContent=s?"Log out":"Staff login";if(!s&&view==="add")setView("browse");else render(true);}
+async function init(){
+  $("#campus").textContent=CAMPUS;
+  try{staff=(await api("/api/me")).staff;}catch(e){}
+  $("#nAdd").classList.toggle("hide",!staff);$("#nAuth").textContent=staff?"Log out":"Staff login";
+  await load();render();
+  setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML)load();},60000);
+}
+$("#nAuth").onclick=async()=>{ if(staff){await jpost("/api/logout");setStaff(false);return;} openLogin(); };
+function openLogin(){
+  const h=$("#modalHost");
+  h.innerHTML='<div class="overlay"><div class="modal" role="dialog" aria-label="Staff login"><h3 style="margin-top:0">Staff login</h3><label for="lP" style="margin-top:0">Staff password</label><input id="lP" type="password" autocomplete="current-password"><p class="meta" id="lM"></p><div class="row"><button class="primary" id="lGo">Log in</button><button id="lX">Cancel</button></div></div></div>';
+  $("#lX").onclick=()=>h.innerHTML="";
+  $("#lP").onkeydown=e=>{if(e.key==="Enter")$("#lGo").click();};
+  $("#lGo").onclick=async()=>{try{await jpost("/api/login",{password:$("#lP").value});h.innerHTML="";setStaff(true);}catch(e){$("#lM").textContent=e.message;}};
+}
+
+/* ---------- keywords ---------- */
+function localKeywords(text,title){
+  const f={};
+  (title+" "+title+" "+text).toLowerCase().replace(/[^a-z0-9\s-]/g," ").split(/\s+/).forEach(w=>{if(w.length>2&&!STOP.has(w)&&!/^\d+$/.test(w))f[w]=(f[w]||0)+1;});
+  const base=Object.keys(f).sort((a,b)=>f[b]-f[a]).slice(0,8),extra=[];
+  base.forEach(w=>(SYN[w]||[]).forEach(s=>{if(!base.includes(s)&&!extra.includes(s))extra.push(s);}));
+  return base.concat(extra.slice(0,4));
+}
+async function suggestKeywords(){
+  const b=$("#kwBtn");b.disabled=true;
+  try{(await jpost("/api/keywords",{title:$("#fTitle").value,desc:$("#fDesc").value})).keywords.forEach(k=>{if(!draft.kw.includes(k))draft.kw.push(k);});}
+  catch(e){$("#msg").textContent=e.message;}
+  draft.kw=draft.kw.slice(0,16);b.disabled=false;drawKw();
+}
+function drawKw(){
+  const box=$("#kwBox");if(!box)return;box.innerHTML="";
+  draft.kw.forEach((k,i)=>{const c=document.createElement("span");c.className="chip";c.textContent=k+" ";
+    const x=document.createElement("button");x.type="button";x.textContent="×";x.setAttribute("aria-label","Remove "+k);
+    x.onclick=()=>{draft.kw.splice(i,1);drawKw();};c.appendChild(x);box.appendChild(c);});
+}
+function shrink(file){
+  return new Promise((res,rej)=>{const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const s=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement("canvas");
+      c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);c.toBlob(b=>res(b),"image/jpeg",0.75);};
+    img.onerror=rej;img.src=url;});
+}
+
+/* ---------- views ---------- */
+function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");render();}
+$("#nBrowse").onclick=()=>setView("browse");
+$("#nAdd").onclick=()=>setView("add");
+function render(keep){ if(view==="add"){if(!keep)renderAdd();return;} renderBrowse(); }
+function locOptions(sel,any){
+  const all=Array.from(new Set(LOCS.concat(items.map(i=>i.location).filter(Boolean))));
+  return (any?'<option value="">'+any+'</option>':'')+all.map(l=>'<option'+(l===sel?' selected':'')+'>'+esc(l)+'</option>').join("");
+}
+
+function renderAdd(){
+  draft={kw:[],blob:null};
+  $("#view").innerHTML=`<div class="in"><div class="form">
+  <div><label class="drop" for="fImg"><img id="prev" class="hide" alt="Preview of the uploaded item"><span>${ICON.cam}Add a photo<br><small>Optional, but it helps owners recognise their item</small></span></label><input id="fImg" type="file" accept="image/*" class="sr"></div>
+  <div><h1>Log a found item</h1><p class="sub">Describe it the way an owner would look for it.</p>
+  <label for="fTitle">Item name</label><input id="fTitle" placeholder="e.g. Blue water bottle" maxlength="80">
+  <label for="fDesc">Description</label><textarea id="fDesc" placeholder="Colour, brand, size, stickers, scratches, contents"></textarea>
+  <div class="grid">
+    <div><label for="fLoc">Where it was found</label><input id="fLoc" list="locs"><datalist id="locs">${locOptions("")}</datalist></div>
+    <div><label for="fDate">Date found</label><input id="fDate" type="date" value="${today()}" max="${today()}"></div>
+    <div><label for="fHeld">Currently held at</label><input id="fHeld" list="holds"><datalist id="holds">${HOLD.map(h=>"<option>"+esc(h)+"</option>").join("")}</datalist></div>
+  </div>
+  <label for="kwIn">Keywords</label>
+  <div class="row"><input id="kwIn" placeholder="Add your own, press Enter" style="flex:1;min-width:160px"><button type="button" id="kwBtn">Suggest keywords</button></div>
+  <div class="chips" id="kwBox"></div>
+  <p class="meta2">Keywords are also suggested automatically when you save.</p>
+  <div class="row" style="margin-top:14px"><button class="primary" id="save">Add to the library</button><span id="msg" class="meta2"></span></div></div></div></div>`;
+  $("#kwBtn").onclick=suggestKeywords;
+  $("#kwIn").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const v=e.target.value.toLowerCase().trim();if(v&&!draft.kw.includes(v)){draft.kw.push(v);drawKw();}e.target.value="";}};
+  $("#fImg").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{draft.blob=await shrink(f);const p=$("#prev");p.src=URL.createObjectURL(draft.blob);p.classList.remove("hide");}catch(err){$("#msg").textContent="That image could not be read.";}};
+  $("#save").onclick=async()=>{
+    const title=$("#fTitle").value.trim(),desc=$("#fDesc").value.trim(),loc=$("#fLoc").value.trim(),held=$("#fHeld").value.trim();
+    if(!title||!loc){$("#msg").textContent="Please add an item name and where it was found.";return;}
+    if(!draft.kw.length)draft.kw=localKeywords(desc,title);
+    $("#save").disabled=true;$("#msg").textContent="Saving…";
+    const fd=new FormData();
+    fd.append("title",title);fd.append("descr",desc);fd.append("location",loc);fd.append("held_at",held);
+    fd.append("date_found",$("#fDate").value||today());fd.append("keywords",JSON.stringify(draft.kw));
+    if(draft.blob)fd.append("photo",draft.blob,"photo.jpg");
+    try{await api("/api/items",{method:"POST",body:fd});}catch(e){$("#msg").textContent="Save failed: "+e.message;$("#save").disabled=false;return;}
+    F={q:"",from:"",to:"",loc:"",status:""};await load();setView("browse");
+  };
+}
+
+function match(it){
+  const hay=(it.title+" "+it.descr+" "+(it.keywords||[]).join(" ")+" "+it.location).toLowerCase();
+  if(!F.q.toLowerCase().split(/[\s,]+/).filter(Boolean).every(t=>hay.includes(t)))return false;
+  if(F.from&&it.date_found<F.from)return false;
+  if(F.to&&it.date_found>F.to)return false;
+  if(F.loc&&it.location!==F.loc)return false;
+  if(F.status&&it.status!==F.status)return false;
+  return true;
+}
+
+function renderBrowse(){
+  const v=$("#view");
+  if(!$("#sq")){
+    v.innerHTML=`<section class="hero"><div class="in"><h1>Lost something on campus?</h1><p>Search everything that has been handed in around ${esc(CAMPUS)}.</p>
+    <div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="sq" type="search" placeholder="Try “blue bottle”, “keys” or “airpods”" aria-label="Search by keyword"></div>
+    <div class="filters"><label>Found from<input id="sf" type="date"></label><label>Found until<input id="st" type="date"></label><label>Location<select id="sl"></select></label>
+    <div class="seg" role="group" aria-label="Status"><button data-s="">All</button><button data-s="held">Unclaimed</button><button data-s="claimed">Claimed</button></div></div><div class="stats" id="stats"></div></div></section>
+    <div class="in listhead"><span id="count"></span><button class="link" id="clr">Clear filters</button></div><div id="results" class="in"></div>`;
+    const bind=(id,k)=>$(id).oninput=e=>{F[k]=e.target.value;renderBrowse();};
+    bind("#sq","q");bind("#sf","from");bind("#st","to");bind("#sl","loc");
+    v.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{F.status=b.dataset.s;renderBrowse();});
+    $("#clr").onclick=()=>{F={q:"",from:"",to:"",loc:"",status:""};v.innerHTML="";renderBrowse();};
+  }
+  const wait=items.filter(i=>i.status==="held").length,done=items.length-wait;
+  $("#stats").innerHTML='<span class="stat"><i></i><b>'+wait+"</b> waiting to be claimed</span>"+'<span class="stat g"><i></i><b>'+done+"</b> returned to owners</span>";
+  $("#sq").value=F.q;$("#sf").value=F.from;$("#st").value=F.to;
+  document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.s===F.status)));
+  $("#sl").innerHTML=locOptions(F.loc,"Any location");
+  const list=items.filter(match);
+  $("#count").textContent=list.length+" of "+items.length+" items";
+  const R=$("#results");
+  if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Items logged by staff will appear here.")+"</span></div>";return;}
+  R.innerHTML='<div class="cards"></div>';const wrap=R.firstChild;
+  list.forEach((it,idx)=>{
+    const c=document.createElement("div");c.className="card"+(fx?" enter":"");if(fx)c.style.setProperty("--d",Math.min(idx,8)*45+"ms");const claimed=it.status==="claimed";
+    const hist=(it.history||[]).slice(-3).map(h=>"<li>"+esc(fmt(h.t.slice(0,10)))+": "+esc(h.text)+"</li>").join("");
+    c.classList.add(claimed?"is-claimed":"is-held");
+    c.innerHTML='<div class="media">'+(it.image_url?'<img alt="" loading="lazy" src="'+esc(it.image_url)+'">':'<div class="noimg">'+ICON.bag+'</div>')+'<span class="pill"><i></i>'+(claimed?"Claimed":"Unclaimed")+'</span><span class="ref" title="Quote this number at the desk">No. '+esc(it.id.slice(1,6).toUpperCase())+'</span></div>'+
+        '<div class="body"><h3>'+esc(it.title)+'</h3><p class="meta">'+ICON.pin+esc(it.location)+'</p><p class="meta">'+ICON.cal+esc(fmt(it.date_found))+'</p>'+
+    (it.descr?'<p class="desc">'+esc(it.descr)+'</p>':"")+
+    '<p class="where">'+(claimed?ICON.check+"Returned to its owner":ICON.shelf+"Held at "+esc(it.held_at))+'</p><div class="chips kws"></div>'+
+    (hist?'<details><summary>History</summary><ul class="hist">'+hist+'</ul></details>':"")+
+    (staff?'<div class="actions"><button class="upd">Update status</button></div>':"")+"</div>";
+    const k=c.querySelector(".kws");
+    (it.keywords||[]).forEach(w=>{const s=document.createElement("button");s.className="chip click";s.textContent=w;s.onclick=()=>{F.q=w;renderBrowse();window.scrollTo(0,0);};k.appendChild(s);});
+    const u=c.querySelector(".upd");if(u)u.onclick=()=>openUpdate(it);
+    wrap.appendChild(c);
+  });
+  fx=false;
+}
+
+function openUpdate(it){
+  const h=$("#modalHost");
+  h.innerHTML=`<div class="overlay"><div class="modal" role="dialog" aria-label="Update status"><h3 style="margin-top:0">${esc(it.title)}</h3>
+  <div class="row"><label style="font-weight:400;margin:0"><input type="radio" name="st" value="held" style="width:auto"> Held at a place</label>
+  <label style="font-weight:400;margin:0"><input type="radio" name="st" value="claimed" style="width:auto"> Claimed / returned</label></div>
+  <div id="heldF"><label for="uHeld">Specific place</label><input id="uHeld" list="h2" value="${it.status==="held"?esc(it.held_at):""}"><datalist id="h2">${HOLD.concat(LOCS).map(x=>"<option>"+esc(x)+"</option>").join("")}</datalist></div>
+  <div id="claimF" class="hide"><label for="uWho">Claimed by (name or student ID)</label><input id="uWho"><p class="meta">Kept private: only logged-in staff can read this.</p></div>
+  <label for="uNote">Public note (optional)</label><input id="uNote">
+  <p class="meta" id="uMsg"></p><div class="row" style="margin-top:10px"><button class="primary" id="uSave">Save update</button><button id="uCancel">Cancel</button></div></div></div>`;
+  const radios=document.getElementsByName("st");
+  const sync=()=>{const v=[...radios].find(r=>r.checked)?.value;$("#heldF").classList.toggle("hide",v==="claimed");$("#claimF").classList.toggle("hide",v!=="claimed");};
+  radios.forEach(r=>{r.checked=r.value===it.status;r.onchange=sync;});sync();
+  $("#uCancel").onclick=()=>h.innerHTML="";
+  $("#uSave").onclick=async()=>{
+    const v=[...radios].find(r=>r.checked)?.value||it.status;
+    try{await jpost("/api/items/"+encodeURIComponent(it.id)+"/status",{status:v,held_at:$("#uHeld").value,note:$("#uNote").value,claimed_by:$("#uWho").value});}
+    catch(e){$("#uMsg").textContent="Could not save: "+e.message;return;}
+    h.innerHTML="";await load();
+  };
+}
+
+init();
+</script>
+</body>
+</html>
