@@ -119,13 +119,13 @@ details{font-size:.85rem;color:var(--mute);margin-top:4px}summary{cursor:pointer
 button:active{transform:scale(.97)}
 @media (max-width:720px){.form{grid-template-columns:1fr;padding:18px}.drop{min-height:150px}.hero{padding-top:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></style></style>
+</style>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("lf-theme")==="dark"?"dark":"light")}catch(e){}</script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9l5-5h15a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><circle cx="16" cy="10" r="2"/><path d="M11 18h10M11 23h6"/></svg><span><b>Lost &amp; Found Library</b><small id="campus"></small></span></div>
-  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
+  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
 </header>
 <div id="banner" class="in"></div>
 <main id="view"></main>
@@ -160,11 +160,11 @@ const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':
 const api=async(path,opts)=>{const r=await fetch(path,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||r.statusText);return d;};
 const jpost=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
 async function load(){try{items=(await api("/api/items")).items;banner("");render(true);}catch(e){banner("Could not load items: "+e.message);}}
-function setStaff(s){staff=s;$("#nAdd").classList.toggle("hide",!s);$("#nAuth").textContent=s?"Log out":"Staff login";if(!s&&view==="add")setView("browse");else render(true);}
+function setStaff(s){staff=s;$("#nAuth").textContent=s?"Log out":"Staff login";render(true);}
 async function init(){
   $("#campus").textContent=CAMPUS;
   try{staff=(await api("/api/me")).staff;}catch(e){}
-  $("#nAdd").classList.toggle("hide",!staff);$("#nAuth").textContent=staff?"Log out":"Staff login";
+  $("#nAuth").textContent=staff?"Log out":"Staff login";
   await load();render();
   setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML)load();},60000);
 }
@@ -206,7 +206,7 @@ function shrink(file){
 }
 
 /* ---------- views ---------- */
-function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");render();}
+function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=v==="add"?"on":"primary";render();}
 $("#nBrowse").onclick=()=>setView("browse");
 $("#nAdd").onclick=()=>setView("add");
 function render(keep){ if(view==="add"){if(!keep)renderAdd();return;} renderBrowse(); }
@@ -281,7 +281,7 @@ function renderBrowse(){
   const list=items.filter(match);
   $("#count").textContent=list.length+" of "+items.length+" items";
   const R=$("#results");
-  if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Items logged by staff will appear here.")+"</span></div>";return;}
+  if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Found items logged here will appear on this page.")+"</span></div>";return;}
   R.innerHTML='<div class="cards"></div>';const wrap=R.firstChild;
   list.forEach((it,idx)=>{
     const c=document.createElement("div");c.className="card"+(fx?" enter":"");if(fx)c.style.setProperty("--d",Math.min(idx,8)*45+"ms");const claimed=it.status==="claimed";
