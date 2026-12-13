@@ -73,6 +73,7 @@ label{display:block;font-weight:600;font-size:.88rem;margin:16px 0 6px}
 .chip button{border:0;background:none;padding:0;color:var(--mute);font-size:1rem;line-height:1}
 details{font-size:.85rem;color:var(--mute);margin-top:4px}summary{cursor:pointer}
 .hist{margin:6px 0 0;padding-left:18px}
+.staffinfo{margin:4px 0 0;padding-top:8px;border-top:1px dashed var(--line)}
 .actions{margin-top:auto;padding-top:10px}.actions button{width:100%}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:64px 16px;color:var(--mute);text-align:center}
 .empty svg{width:56px;height:56px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
@@ -119,13 +120,13 @@ details{font-size:.85rem;color:var(--mute);margin-top:4px}summary{cursor:pointer
 button:active{transform:scale(.97)}
 @media (max-width:720px){.form{grid-template-columns:1fr;padding:18px}.drop{min-height:150px}.hero{padding-top:28px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+</style></style></style>
 <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("lf-theme")==="dark"?"dark":"light")}catch(e){}</script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9l5-5h15a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><circle cx="16" cy="10" r="2"/><path d="M11 18h10M11 23h6"/></svg><span><b>Lost &amp; Found Library</b><small id="campus"></small></span></div>
-  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
+  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
 </header>
 <div id="banner" class="in"></div>
 <main id="view"></main>
@@ -151,7 +152,7 @@ shelf:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v12H4z"/><path d=
 bag:'<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
 box:'<svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/></svg>',
 cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'};
-let fx=true, items=[], view="browse", staff=false, sb=null;
+let who="", fx=true, items=[], view="browse", staff=false, sb=null;
 let F={q:"",from:"",to:"",loc:"",status:""};
 let draft={kw:[],blob:null};
 const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':"";
@@ -160,21 +161,21 @@ const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':
 const api=async(path,opts)=>{const r=await fetch(path,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||r.statusText);return d;};
 const jpost=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
 async function load(){try{items=(await api("/api/items")).items;banner("");render(true);}catch(e){banner("Could not load items: "+e.message);}}
-function setStaff(s){staff=s;$("#nAuth").textContent=s?"Log out":"Staff login";render(true);}
+function setStaff(s,u){staff=s;who=u||"";$("#nAdd").classList.toggle("hide",!s);$("#nAuth").textContent=s?"Log out ("+who+")":"Staff login";if(!s&&view==="add")setView("browse");else render(true);}
 async function init(){
   $("#campus").textContent=CAMPUS;
-  try{staff=(await api("/api/me")).staff;}catch(e){}
-  $("#nAuth").textContent=staff?"Log out":"Staff login";
+  try{const m=await api("/api/me");staff=m.staff;who=m.username;}catch(e){}
+  $("#nAdd").classList.toggle("hide",!staff);$("#nAuth").textContent=staff?"Log out ("+who+")":"Staff login";
   await load();render();
   setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML)load();},60000);
 }
 $("#nAuth").onclick=async()=>{ if(staff){await jpost("/api/logout");setStaff(false);return;} openLogin(); };
 function openLogin(){
   const h=$("#modalHost");
-  h.innerHTML='<div class="overlay"><div class="modal" role="dialog" aria-label="Staff login"><h3 style="margin-top:0">Staff login</h3><label for="lP" style="margin-top:0">Staff password</label><input id="lP" type="password" autocomplete="current-password"><p class="meta" id="lM"></p><div class="row"><button class="primary" id="lGo">Log in</button><button id="lX">Cancel</button></div></div></div>';
+  h.innerHTML='<div class="overlay"><div class="modal" role="dialog" aria-label="Staff login"><h3 style="margin-top:0">Staff login</h3><label for="lU" style="margin-top:0">Username</label><input id="lU" autocomplete="username" autocapitalize="none"><label for="lP">Password</label><input id="lP" type="password" autocomplete="current-password"><p class="meta" id="lM"></p><div class="row"><button class="primary" id="lGo">Log in</button><button id="lX">Cancel</button></div></div></div>';
   $("#lX").onclick=()=>h.innerHTML="";
   $("#lP").onkeydown=e=>{if(e.key==="Enter")$("#lGo").click();};
-  $("#lGo").onclick=async()=>{try{await jpost("/api/login",{password:$("#lP").value});h.innerHTML="";setStaff(true);}catch(e){$("#lM").textContent=e.message;}};
+  $("#lGo").onclick=async()=>{try{const r=await jpost("/api/login",{username:$("#lU").value,password:$("#lP").value});h.innerHTML="";setStaff(true,r.username);}catch(e){$("#lM").textContent=e.message;}};
 }
 
 /* ---------- keywords ---------- */
@@ -206,7 +207,7 @@ function shrink(file){
 }
 
 /* ---------- views ---------- */
-function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=v==="add"?"on":"primary";render();}
+function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");render();}
 $("#nBrowse").onclick=()=>setView("browse");
 $("#nAdd").onclick=()=>setView("add");
 function render(keep){ if(view==="add"){if(!keep)renderAdd();return;} renderBrowse(); }
@@ -227,6 +228,8 @@ function renderAdd(){
     <div><label for="fDate">Date found</label><input id="fDate" type="date" value="${today()}" max="${today()}"></div>
     <div><label for="fHeld">Currently held at</label><input id="fHeld" list="holds"><datalist id="holds">${HOLD.map(h=>"<option>"+esc(h)+"</option>").join("")}</datalist></div>
   </div>
+  <div class="grid"><div><label for="fRN">Reported by (name)</label><input id="fRN" maxlength="80" autocomplete="off"></div><div><label for="fRI">Student ID</label><input id="fRI" maxlength="30" autocomplete="off"></div></div>
+  <p class="meta2">The person who handed the item in. Only logged-in staff can see this.</p>
   <label for="kwIn">Keywords</label>
   <div class="row"><input id="kwIn" placeholder="Add your own, press Enter" style="flex:1;min-width:160px"><button type="button" id="kwBtn">Suggest keywords</button></div>
   <div class="chips" id="kwBox"></div>
@@ -238,11 +241,13 @@ function renderAdd(){
     try{draft.blob=await shrink(f);const p=$("#prev");p.src=URL.createObjectURL(draft.blob);p.classList.remove("hide");}catch(err){$("#msg").textContent="That image could not be read.";}};
   $("#save").onclick=async()=>{
     const title=$("#fTitle").value.trim(),desc=$("#fDesc").value.trim(),loc=$("#fLoc").value.trim(),held=$("#fHeld").value.trim();
+    const rn=$("#fRN").value.trim(),ri=$("#fRI").value.trim();
     if(!title||!loc){$("#msg").textContent="Please add an item name and where it was found.";return;}
+    if(!rn||!ri){$("#msg").textContent="Please add the reporter’s name and student ID.";return;}
     if(!draft.kw.length)draft.kw=localKeywords(desc,title);
     $("#save").disabled=true;$("#msg").textContent="Saving…";
     const fd=new FormData();
-    fd.append("title",title);fd.append("descr",desc);fd.append("location",loc);fd.append("held_at",held);
+    fd.append("title",title);fd.append("descr",desc);fd.append("location",loc);fd.append("held_at",held);fd.append("reporter_name",rn);fd.append("reporter_id",ri);
     fd.append("date_found",$("#fDate").value||today());fd.append("keywords",JSON.stringify(draft.kw));
     if(draft.blob)fd.append("photo",draft.blob,"photo.jpg");
     try{await api("/api/items",{method:"POST",body:fd});}catch(e){$("#msg").textContent="Save failed: "+e.message;$("#save").disabled=false;return;}
@@ -281,16 +286,17 @@ function renderBrowse(){
   const list=items.filter(match);
   $("#count").textContent=list.length+" of "+items.length+" items";
   const R=$("#results");
-  if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Found items logged here will appear on this page.")+"</span></div>";return;}
+  if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Items logged by staff will appear here.")+"</span></div>";return;}
   R.innerHTML='<div class="cards"></div>';const wrap=R.firstChild;
   list.forEach((it,idx)=>{
     const c=document.createElement("div");c.className="card"+(fx?" enter":"");if(fx)c.style.setProperty("--d",Math.min(idx,8)*45+"ms");const claimed=it.status==="claimed";
-    const hist=(it.history||[]).slice(-3).map(h=>"<li>"+esc(fmt(h.t.slice(0,10)))+": "+esc(h.text)+"</li>").join("");
+    const hist=(it.history||[]).slice(-3).map(h=>"<li>"+esc(fmt(h.t.slice(0,10)))+": "+esc(h.text)+(h.by?" ["+esc(h.by)+"]":"")+"</li>").join("");
     c.classList.add(claimed?"is-claimed":"is-held");
     c.innerHTML='<div class="media">'+(it.image_url?'<img alt="" loading="lazy" src="'+esc(it.image_url)+'">':'<div class="noimg">'+ICON.bag+'</div>')+'<span class="pill"><i></i>'+(claimed?"Claimed":"Unclaimed")+'</span><span class="ref" title="Quote this number at the desk">No. '+esc(it.id.slice(1,6).toUpperCase())+'</span></div>'+
         '<div class="body"><h3>'+esc(it.title)+'</h3><p class="meta">'+ICON.pin+esc(it.location)+'</p><p class="meta">'+ICON.cal+esc(fmt(it.date_found))+'</p>'+
     (it.descr?'<p class="desc">'+esc(it.descr)+'</p>':"")+
     '<p class="where">'+(claimed?ICON.check+"Returned to its owner":ICON.shelf+"Held at "+esc(it.held_at))+'</p><div class="chips kws"></div>'+
+    (staff&&it.reporter_name?'<p class="meta2 staffinfo">Reported by '+esc(it.reporter_name)+" (ID "+esc(it.reporter_id)+") · logged by "+esc(it.logged_by)+"</p>":"")+
     (hist?'<details><summary>History</summary><ul class="hist">'+hist+'</ul></details>':"")+
     (staff?'<div class="actions"><button class="upd">Update status</button></div>':"")+"</div>";
     const k=c.querySelector(".kws");
