@@ -3,6 +3,7 @@ import getpass, json, os, re, secrets, sqlite3, sys, time, uuid
 from collections import Counter
 from datetime import date, datetime, timezone
 from flask import Flask, Response, jsonify, render_template, request, send_from_directory, session
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # ---------------- settings (edit here or use environment variables) ----------------
@@ -25,6 +26,7 @@ UPLOADS = os.environ.get("UPLOAD_DIR", os.path.join(BASE, "uploads"))
 
 os.makedirs(UPLOADS, exist_ok=True)
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)  # real visitor IP behind Render / nginx
 app.config.update(SECRET_KEY=SECRET_KEY, MAX_CONTENT_LENGTH=6 * 1024 * 1024,
                   SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
 
@@ -95,6 +97,11 @@ def init_db():
           id {auto}, item_id TEXT, claimed_by TEXT, created TEXT)""",
         """CREATE TABLE IF NOT EXISTS users(
           username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, created TEXT)""",
+        """CREATE TABLE IF NOT EXISTS lost_reports(
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, student_id TEXT NOT NULL, email TEXT DEFAULT '',
+          phone TEXT DEFAULT '', title TEXT NOT NULL, descr TEXT DEFAULT '', location TEXT DEFAULT '',
+          date_lost TEXT, keywords TEXT DEFAULT '[]', image_url TEXT DEFAULT '',
+          status TEXT DEFAULT 'open', handled_by TEXT DEFAULT '', created TEXT)""",
         f"""CREATE TABLE IF NOT EXISTS photos(name TEXT PRIMARY KEY, data {blob} NOT NULL)""",
     ]
     new_cols = (("items", "reporter_name"), ("items", "reporter_id"),
@@ -286,6 +293,91 @@ def set_status(item_id):
 
 
 print("Database:", "PostgreSQL (DATABASE_URL)" if PG else f"SQLite file at {DB_PATH}")
+REPORT_LIMIT = 5      # lost-item reports allowed per visitor per hour
+_hits = {}
+
+
+def too_many_reports():
+    ip, t = request.remote_addr or "?", time.time()
+    hits = [x for x in _hits.get(ip, []) if t - x < 3600]
+    if len(hits) >= REPORT_LIMIT:
+        _hits[ip] = hits
+        return True
+    _hits[ip] = hits + [t]
+    return False
+
+
+@app.post("/api/reports")  # public: any student can file a lost-item report
+def add_report():
+    f = request.form
+    if f.get("website"):  # hidden field only bots fill in
+        return jsonify(ref="L-00000")
+    name, sid = clip(f.get("name"), 80), clip(f.get("student_id"), 30)
+    email, phone = clip(f.get("email"), 120), clip(f.get("phone"), 30)
+    title, loc, descr = clip(f.get("title"), 80), clip(f.get("location"), 100), clip(f.get("descr"), 2000)
+    if not (name and sid and email and title):
+        return jsonify(error="Name, student ID, email and item name are required"), 400
+    if not re.fullmatch(r"[A-Za-z0-9-]{3,30}", sid):
+        return jsonify(error="Student ID can only use letters, numbers and dashes"), 400
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return jsonify(error="Please enter a valid email address"), 400
+    d = f.get("date_lost") or date.today().isoformat()
+    try:
+        date.fromisoformat(d)
+    except ValueError:
+        return jsonify(error="Invalid date"), 400
+    rid, image_url, photo_data = "r" + uuid.uuid4().hex[:10], "", None
+    photo = request.files.get("photo")
+    if photo:
+        photo_data = photo.read()
+        if not photo_data.startswith(b"\xff\xd8\xff"):
+            return jsonify(error="Photo must be a JPEG"), 400
+        if len(photo_data) > 2 * 1024 * 1024:
+            return jsonify(error="Photo is too large (2 MB maximum)"), 400
+        image_url = f"/photos/{rid}.jpg"
+    if too_many_reports():  # only valid submissions count towards the limit
+        return jsonify(error="Too many reports from this connection. Please try again later."), 429
+    with db() as con:
+        if photo_data:
+            con.execute("INSERT INTO photos(name,data) VALUES(?,?)", (rid + ".jpg", photo_data))
+        con.execute("INSERT INTO lost_reports(id,name,student_id,email,phone,title,descr,location,date_lost,"
+                    "keywords,image_url,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (rid, name, sid, email, phone, title, descr, loc, d,
+                     json.dumps(make_keywords(title, descr)), image_url, "open", now()))
+    return jsonify(ref="L-" + rid[1:6].upper())
+
+
+@app.get("/api/reports")  # staff only: contains personal details
+@staff_only
+def list_reports():
+    with db() as con:
+        reps = con.execute("SELECT * FROM lost_reports ORDER BY created DESC").fetchall()
+        held = con.execute("SELECT id,title,location,keywords FROM items WHERE status='held'").fetchall()
+    pool = [(h, set(json.loads(h["keywords"] or "[]")) | set(re.findall(r"[a-z0-9]+", h["title"].lower())))
+            for h in held]
+    out = []
+    for r in reps:
+        d = dict(r)
+        kws = set(json.loads(d["keywords"] or "[]"))
+        d["keywords"] = sorted(kws)
+        scored = sorted(((len(kws & k), h) for h, k in pool if kws & k), key=lambda x: -x[0])[:3]
+        d["matches"] = [{"id": h["id"], "title": h["title"], "location": h["location"]} for _, h in scored]
+        d["ref"] = "L-" + d["id"][1:6].upper()
+        out.append(d)
+    return jsonify(reports=out)
+
+
+@app.post("/api/reports/<rid>/status")
+@staff_only
+def report_status(rid):
+    st = (request.get_json(silent=True) or {}).get("status")
+    if st not in ("open", "resolved", "closed"):
+        return jsonify(error="Invalid status"), 400
+    with db() as con:
+        con.execute("UPDATE lost_reports SET status=?, handled_by=? WHERE id=?", (st, session["staff"], rid))
+    return jsonify(ok=True)
+
+
 init_db()
 sync_env_accounts()
 with db() as _con:
