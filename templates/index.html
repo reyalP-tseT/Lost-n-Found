@@ -126,7 +126,7 @@ button:active{transform:scale(.97)}
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9l5-5h15a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><circle cx="16" cy="10" r="2"/><path d="M11 18h10M11 23h6"/></svg><span><b>Lost &amp; Found Library</b><small id="campus"></small></span></div>
-  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
+  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nReport" class="primary">Report a lost item</button><button id="nReports" class="hide">Lost reports</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
 </header>
 <div id="banner" class="in"></div>
 <main id="view"></main>
@@ -152,7 +152,7 @@ shelf:'<svg class="i" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v12H4z"/><path d=
 bag:'<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>',
 box:'<svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/></svg>',
 cam:'<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'};
-let who="", fx=true, items=[], view="browse", staff=false, sb=null;
+let RS="open", reps=[], who="", fx=true, items=[], view="browse", staff=false, sb=null;
 let F={q:"",from:"",to:"",loc:"",status:""};
 let draft={kw:[],blob:null};
 const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':"";
@@ -161,11 +161,11 @@ const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':
 const api=async(path,opts)=>{const r=await fetch(path,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||r.statusText);return d;};
 const jpost=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
 async function load(){try{items=(await api("/api/items")).items;banner("");render(true);}catch(e){banner("Could not load items: "+e.message);}}
-function setStaff(s,u){staff=s;who=u||"";$("#nAdd").classList.toggle("hide",!s);$("#nAuth").textContent=s?"Log out ("+who+")":"Staff login";if(!s&&view==="add")setView("browse");else render(true);}
+function setStaff(s,u){staff=s;who=u||"";$("#nAdd").classList.toggle("hide",!s);$("#nReports").classList.toggle("hide",!s);$("#nReport").classList.toggle("primary",!s);$("#nAuth").textContent=s?"Log out ("+who+")":"Staff login";if(!s&&(view==="add"||view==="reports"))setView("browse");else render(true);}
 async function init(){
   $("#campus").textContent=CAMPUS;
   try{const m=await api("/api/me");staff=m.staff;who=m.username;}catch(e){}
-  $("#nAdd").classList.toggle("hide",!staff);$("#nAuth").textContent=staff?"Log out ("+who+")":"Staff login";
+  $("#nAdd").classList.toggle("hide",!staff);$("#nReports").classList.toggle("hide",!staff);$("#nReport").classList.toggle("primary",!staff);$("#nAuth").textContent=staff?"Log out ("+who+")":"Staff login";
   await load();render();
   setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML)load();},60000);
 }
@@ -207,10 +207,17 @@ function shrink(file){
 }
 
 /* ---------- views ---------- */
-function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");render();}
+function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");$("#nReport").className=v==="report"?"on":(staff?"":"primary");$("#nReports").className=(v==="reports"?"on":"")+(staff?"":" hide");render();}
 $("#nBrowse").onclick=()=>setView("browse");
 $("#nAdd").onclick=()=>setView("add");
-function render(keep){ if(view==="add"){if(!keep)renderAdd();return;} renderBrowse(); }
+$("#nReport").onclick=()=>setView("report");
+$("#nReports").onclick=()=>setView("reports");
+function render(keep){
+  if(view==="add"){if(!keep)renderAdd();return;}
+  if(view==="report"){if(!keep)renderReport();return;}
+  if(view==="reports"){renderReports();return;}
+  renderBrowse();
+}
 function locOptions(sel,any){
   const all=Array.from(new Set(LOCS.concat(items.map(i=>i.location).filter(Boolean))));
   return (any?'<option value="">'+any+'</option>':'')+all.map(l=>'<option'+(l===sel?' selected':'')+'>'+esc(l)+'</option>').join("");
@@ -255,6 +262,66 @@ function renderAdd(){
   };
 }
 
+function bindPhoto(){
+  $("#fImg").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+    try{draft.blob=await shrink(f);const p=$("#prev");p.src=URL.createObjectURL(draft.blob);p.classList.remove("hide");}catch(err){$("#msg").textContent="That image could not be read.";}};
+}
+function renderReport(){
+  draft={kw:[],blob:null};
+  $("#view").innerHTML=`<div class="in"><div class="form">
+  <div><label class="drop" for="fImg"><img id="prev" class="hide" alt="Preview of your photo"><span>${ICON.cam}Add a photo<br><small>Optional, a picture of the item or a similar one</small></span></label><input id="fImg" type="file" accept="image/*" class="sr"></div>
+  <div><h1>Report a lost item</h1><p class="sub">Tell us what you lost. Staff check new items against open reports and will contact you if something matches.</p>
+  <div class="grid"><div><label for="rN">Your name</label><input id="rN" maxlength="80" autocomplete="name"></div><div><label for="rI">Student ID</label><input id="rI" maxlength="30" autocomplete="off"></div></div>
+  <div class="grid"><div><label for="rE">Email</label><input id="rE" type="email" maxlength="120" autocomplete="email"></div><div><label for="rP">Phone (optional)</label><input id="rP" type="tel" maxlength="30" autocomplete="tel"></div></div>
+  <label for="fTitle">What did you lose?</label><input id="fTitle" maxlength="80" placeholder="e.g. Blue water bottle">
+  <label for="fDesc">Description</label><textarea id="fDesc" placeholder="Colour, brand, size, stickers, scratches, anything that would help us recognise it"></textarea>
+  <div class="grid"><div><label for="fLoc">Where did you last have it?</label><input id="fLoc" list="locs"><datalist id="locs">${locOptions("")}</datalist></div>
+  <div><label for="fDate">Date lost</label><input id="fDate" type="date" value="${today()}" max="${today()}"></div></div>
+  <input id="rW" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="meta2">Your name, ID and contact details are only visible to library staff.</p>
+  <div class="row" style="margin-top:14px"><button class="primary" id="save">Submit report</button><span id="msg" class="meta2"></span></div></div></div></div>`;
+  bindPhoto();
+  $("#save").onclick=async()=>{
+    const g=id=>$(id).value.trim(),m=$("#msg");
+    if(!g("#rN")||!g("#rI")||!g("#rE")||!g("#fTitle")){m.textContent="Please fill in your name, student ID, email and what you lost.";return;}
+    const fd=new FormData();
+    fd.append("name",g("#rN"));fd.append("student_id",g("#rI"));fd.append("email",g("#rE"));fd.append("phone",g("#rP"));
+    fd.append("title",g("#fTitle"));fd.append("descr",g("#fDesc"));fd.append("location",g("#fLoc"));fd.append("date_lost",$("#fDate").value||today());
+    fd.append("website",$("#rW").value);
+    if(draft.blob)fd.append("photo",draft.blob,"photo.jpg");
+    $("#save").disabled=true;m.textContent="Sending…";
+    try{const r=await api("/api/reports",{method:"POST",body:fd});
+      $("#view").innerHTML='<div class="in"><div class="form" style="grid-template-columns:1fr;text-align:center;justify-items:center"><h1>Report received</h1><p class="sub">Your reference number is <strong>'+esc(r.ref)+'</strong>. Keep it in case you need to follow up.<br>Staff will contact you using the details you gave if a matching item is handed in.</p><div class="row"><button class="primary" id="back">Back to search</button></div></div></div>';
+      $("#back").onclick=()=>setView("browse");
+    }catch(e){m.textContent=e.message;$("#save").disabled=false;}
+  };
+}
+async function renderReports(){
+  const v=$("#view");
+  try{reps=(await api("/api/reports")).reports;}catch(e){v.innerHTML='<div class="in"><div class="empty"><strong>Could not load reports</strong><span>'+esc(e.message)+"</span></div></div>";return;}
+  drawReports();
+}
+function drawReports(){
+  const v=$("#view"),open=reps.filter(r=>r.status==="open").length,list=reps.filter(r=>RS==="all"||r.status==="open");
+  v.innerHTML='<div class="in"><div class="listhead" style="padding-top:28px"><h1 style="margin:0;font-size:1.7rem;color:var(--ink)">Lost reports</h1><div class="seg" id="rseg"><button data-s="open">Open ('+open+')</button><button data-s="all">All ('+reps.length+')</button></div></div><div id="rlist"></div></div>';
+  v.querySelectorAll("#rseg button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.s===RS));b.onclick=()=>{RS=b.dataset.s;drawReports();};});
+  const L=$("#rlist");
+  if(!list.length){L.innerHTML='<div class="empty">'+ICON.box+"<strong>No open reports</strong><span>Reports filed by students will appear here.</span></div>";return;}
+  L.innerHTML='<div class="cards"></div>';const wrap=L.firstChild;
+  list.forEach(r=>{
+    const c=document.createElement("div"),isOpen=r.status==="open";c.className="card "+(isOpen?"is-held":"is-claimed");
+    c.innerHTML='<div class="media">'+(r.image_url?'<img alt="" loading="lazy" src="'+esc(r.image_url)+'">':'<div class="noimg">'+ICON.bag+"</div>")+'<span class="pill"><i></i>'+(isOpen?"Open":r.status==="resolved"?"Resolved":"Closed")+'</span><span class="ref">'+esc(r.ref)+"</span></div>"+
+    '<div class="body"><h3>'+esc(r.title)+"</h3>"+(r.location?'<p class="meta">'+ICON.pin+"Last seen at "+esc(r.location)+"</p>":"")+'<p class="meta">'+ICON.cal+"Lost "+esc(fmt(r.date_lost))+"</p>"+(r.descr?'<p class="desc">'+esc(r.descr)+"</p>":"")+
+    '<p class="meta2 staffinfo">'+esc(r.name)+" (ID "+esc(r.student_id)+")<br>"+esc(r.email)+(r.phone?" · "+esc(r.phone):"")+"</p>"+
+    '<p class="meta2" style="margin:6px 0 0">'+(r.matches.length?"Possible matches in the library:":"No matching items yet.")+'</p><div class="chips mt"></div><div class="actions row"></div></div>';
+    r.matches.forEach(m=>{const b=document.createElement("button");b.className="chip click";b.textContent=m.title+" ("+m.location+")";b.onclick=()=>{F={q:m.title,from:"",to:"",loc:"",status:""};setView("browse");window.scrollTo(0,0);};c.querySelector(".mt").appendChild(b);});
+    const A=c.querySelector(".actions");
+    (isOpen?[["resolved","Mark resolved",true],["closed","Close",false]]:[["open","Reopen",false]]).forEach(([st,label,pri])=>{
+      const b=document.createElement("button");b.textContent=label;if(pri)b.className="primary";
+      b.onclick=async()=>{try{await jpost("/api/reports/"+encodeURIComponent(r.id)+"/status",{status:st});renderReports();}catch(e){banner(e.message);}};A.appendChild(b);});
+    wrap.appendChild(c);
+  });
+}
 function match(it){
   const hay=(it.title+" "+it.descr+" "+(it.keywords||[]).join(" ")+" "+it.location).toLowerCase();
   if(!F.q.toLowerCase().split(/[\s,]+/).filter(Boolean).every(t=>hay.includes(t)))return false;
@@ -272,11 +339,12 @@ function renderBrowse(){
     <div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="sq" type="search" placeholder="Try “blue bottle”, “keys” or “airpods”" aria-label="Search by keyword"></div>
     <div class="filters"><label>Found from<input id="sf" type="date"></label><label>Found until<input id="st" type="date"></label><label>Location<select id="sl"></select></label>
     <div class="seg" role="group" aria-label="Status"><button data-s="">All</button><button data-s="held">Unclaimed</button><button data-s="claimed">Claimed</button></div></div><div class="stats" id="stats"></div></div></section>
-    <div class="in listhead"><span id="count"></span><button class="link" id="clr">Clear filters</button></div><div id="results" class="in"></div>`;
+    <div class="in listhead"><span id="count"></span><span><button class="link" id="goRep">Can’t find it? Report it lost</button><button class="link" id="clr">Clear filters</button></span></div><div id="results" class="in"></div>`;
     const bind=(id,k)=>$(id).oninput=e=>{F[k]=e.target.value;renderBrowse();};
     bind("#sq","q");bind("#sf","from");bind("#st","to");bind("#sl","loc");
     v.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{F.status=b.dataset.s;renderBrowse();});
     $("#clr").onclick=()=>{F={q:"",from:"",to:"",loc:"",status:""};v.innerHTML="";renderBrowse();};
+    $("#goRep").onclick=()=>setView("report");
   }
   const wait=items.filter(i=>i.status==="held").length,done=items.length-wait;
   $("#stats").innerHTML='<span class="stat"><i></i><b>'+wait+"</b> waiting to be claimed</span>"+'<span class="stat g"><i></i><b>'+done+"</b> returned to owners</span>";
