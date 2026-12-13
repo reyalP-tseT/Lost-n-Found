@@ -1,0 +1,10 @@
+# local data, never commit these
+lostfound.db
+uploads/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
