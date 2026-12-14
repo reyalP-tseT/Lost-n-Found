@@ -74,6 +74,8 @@ label{display:block;font-weight:600;font-size:.88rem;margin:16px 0 6px}
 details{font-size:.85rem;color:var(--mute);margin-top:4px}summary{cursor:pointer}
 .hist{margin:6px 0 0;padding-left:18px}
 .staffinfo{margin:4px 0 0;padding-top:8px;border-top:1px dashed var(--line)}
+.is-pending .pill i{background:#5b8def}.is-pending .where{background:var(--chip)}.is-x .pill i{background:var(--mute)}
+.proof{max-width:100%;max-height:200px;border-radius:8px;margin-top:6px;display:block}
 .actions{margin-top:auto;padding-top:10px}.actions button{width:100%}
 .empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:64px 16px;color:var(--mute);text-align:center}
 .empty svg{width:56px;height:56px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
@@ -126,7 +128,7 @@ button:active{transform:scale(.97)}
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 9l5-5h15a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><circle cx="16" cy="10" r="2"/><path d="M11 18h10M11 23h6"/></svg><span><b>Lost &amp; Found Library</b><small id="campus"></small></span></div>
-  <nav><button id="nBrowse" class="on">Browse &amp; search</button><button id="nReport" class="primary">Report a lost item</button><button id="nReports" class="hide">Lost reports</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
+  <nav><button id="nBrowse" class="on">Found items</button><button id="nLost">Lost board</button><button id="nReport" class="primary">Report a lost item</button><button id="nClaims" class="hide">Claims</button><button id="nReports" class="hide">Lost reports</button><button id="nAdd" class="primary hide">Log a found item</button><button id="nAuth">Staff login</button><button id="nTheme" aria-label="Switch between light and dark mode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></nav>
 </header>
 <div id="banner" class="in"></div>
 <main id="view"></main>
@@ -161,13 +163,13 @@ const banner=t=>$("#banner").innerHTML=t?'<div class="banner">'+esc(t)+'</div>':
 const api=async(path,opts)=>{const r=await fetch(path,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||r.statusText);return d;};
 const jpost=(path,body)=>api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
 async function load(){try{items=(await api("/api/items")).items;banner("");render(true);}catch(e){banner("Could not load items: "+e.message);}}
-function setStaff(s,u){staff=s;who=u||"";$("#nAdd").classList.toggle("hide",!s);$("#nReports").classList.toggle("hide",!s);$("#nReport").classList.toggle("primary",!s);$("#nAuth").textContent=s?"Log out ("+who+")":"Staff login";if(!s&&(view==="add"||view==="reports"))setView("browse");else render(true);}
+function setStaff(s,u){staff=s;who=u||"";if(s)refreshCounts();$("#nAdd").classList.toggle("hide",!s);$("#nReports").classList.toggle("hide",!s);$("#nClaims").classList.toggle("hide",!s);$("#nReport").classList.toggle("primary",!s);$("#nAuth").textContent=s?"Log out ("+who+")":"Staff login";if(!s&&(view==="add"||view==="reports"||view==="claims"))setView("browse");else render(true);}
 async function init(){
   $("#campus").textContent=CAMPUS;
   try{const m=await api("/api/me");staff=m.staff;who=m.username;}catch(e){}
-  $("#nAdd").classList.toggle("hide",!staff);$("#nReports").classList.toggle("hide",!staff);$("#nReport").classList.toggle("primary",!staff);$("#nAuth").textContent=staff?"Log out ("+who+")":"Staff login";
+  $("#nAdd").classList.toggle("hide",!staff);$("#nReports").classList.toggle("hide",!staff);$("#nClaims").classList.toggle("hide",!staff);$("#nReport").classList.toggle("primary",!staff);$("#nAuth").textContent=staff?"Log out ("+who+")":"Staff login";
   await load();render();
-  setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML)load();},60000);
+  setInterval(()=>{if(!document.hidden&&!$("#modalHost").innerHTML){load();refreshCounts();}},60000);
 }
 $("#nAuth").onclick=async()=>{ if(staff){await jpost("/api/logout");setStaff(false);return;} openLogin(); };
 function openLogin(){
@@ -207,15 +209,20 @@ function shrink(file){
 }
 
 /* ---------- views ---------- */
-function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");$("#nReport").className=v==="report"?"on":(staff?"":"primary");$("#nReports").className=(v==="reports"?"on":"")+(staff?"":" hide");render();}
+function setView(v){view=v;fx=true;$("#nBrowse").className=v==="browse"?"on":"";$("#nAdd").className=(v==="add"?"on":"primary")+(staff?"":" hide");$("#nReport").className=v==="report"?"on":(staff?"":"primary");$("#nReports").className=(v==="reports"?"on":"")+(staff?"":" hide");$("#nLost").className=v==="lost"?"on":"";$("#nClaims").className=(v==="claims"?"on":"")+(staff?"":" hide");render();}
 $("#nBrowse").onclick=()=>setView("browse");
 $("#nAdd").onclick=()=>setView("add");
 $("#nReport").onclick=()=>setView("report");
 $("#nReports").onclick=()=>setView("reports");
+$("#nLost").onclick=()=>setView("lost");
+$("#nClaims").onclick=()=>setView("claims");
 function render(keep){
   if(view==="add"){if(!keep)renderAdd();return;}
   if(view==="report"){if(!keep)renderReport();return;}
   if(view==="reports"){renderReports();return;}
+  if(view==="lost"){renderLost();return;}
+  if(view==="claims"){renderClaims();return;}
+  if(view==="status"){if(!keep)renderStatus();return;}
   renderBrowse();
 }
 function locOptions(sel,any){
@@ -277,6 +284,7 @@ function renderReport(){
   <label for="fDesc">Description</label><textarea id="fDesc" placeholder="Colour, brand, size, stickers, scratches, anything that would help us recognise it"></textarea>
   <div class="grid"><div><label for="fLoc">Where did you last have it?</label><input id="fLoc" list="locs"><datalist id="locs">${locOptions("")}</datalist></div>
   <div><label for="fDate">Date lost</label><input id="fDate" type="date" value="${today()}" max="${today()}"></div></div>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="rPub" type="checkbox" checked style="width:auto;margin-top:5px"><span>Show this on the public Lost board so others can tell us if they find it. Your name, ID and contact details are never shown.</span></label>
   <input id="rW" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
   <p class="meta2">Your name, ID and contact details are only visible to library staff.</p>
   <div class="row" style="margin-top:14px"><button class="primary" id="save">Submit report</button><span id="msg" class="meta2"></span></div></div></div></div>`;
@@ -287,7 +295,7 @@ function renderReport(){
     const fd=new FormData();
     fd.append("name",g("#rN"));fd.append("student_id",g("#rI"));fd.append("email",g("#rE"));fd.append("phone",g("#rP"));
     fd.append("title",g("#fTitle"));fd.append("descr",g("#fDesc"));fd.append("location",g("#fLoc"));fd.append("date_lost",$("#fDate").value||today());
-    fd.append("website",$("#rW").value);
+    fd.append("website",$("#rW").value);fd.append("is_public",$("#rPub").checked?"1":"0");
     if(draft.blob)fd.append("photo",draft.blob,"photo.jpg");
     $("#save").disabled=true;m.textContent="Sending…";
     try{const r=await api("/api/reports",{method:"POST",body:fd});
@@ -315,11 +323,164 @@ function drawReports(){
     '<p class="meta2 staffinfo">'+esc(r.name)+" (ID "+esc(r.student_id)+")<br>"+esc(r.email)+(r.phone?" · "+esc(r.phone):"")+"</p>"+
     '<p class="meta2" style="margin:6px 0 0">'+(r.matches.length?"Possible matches in the library:":"No matching items yet.")+'</p><div class="chips mt"></div><div class="actions row"></div></div>';
     r.matches.forEach(m=>{const b=document.createElement("button");b.className="chip click";b.textContent=m.title+" ("+m.location+")";b.onclick=()=>{F={q:m.title,from:"",to:"",loc:"",status:""};setView("browse");window.scrollTo(0,0);};c.querySelector(".mt").appendChild(b);});
+    if(r.tips&&r.tips.length){const T=document.createElement("div");T.innerHTML='<p class="meta2" style="margin:8px 0 0"><strong>Someone reports finding this ('+r.tips.length+')</strong></p>';
+      r.tips.forEach(t=>{const d=document.createElement("div");d.className="meta2 staffinfo";d.innerHTML=esc(t.where_now)+(t.location?" · found at "+esc(t.location):"")+"<br>"+esc(t.details)+"<br><strong>"+esc(t.finder_name||"Anonymous")+"</strong> · "+esc(t.contact)+(t.image_url?'<br><img class="proof" alt="" src="'+esc(t.image_url)+'">':"");
+        if(t.status==="new"){const b=document.createElement("button");b.textContent="Mark handled";b.style.marginTop="6px";b.onclick=async()=>{try{await jpost("/api/tips/"+encodeURIComponent(t.id)+"/status",{status:"handled"});renderReports();refreshCounts();}catch(e){banner(e.message);}};d.appendChild(b);}else d.appendChild(document.createTextNode(" (handled)"));
+        T.appendChild(d);});
+      c.querySelector(".actions").before(T);}
     const A=c.querySelector(".actions");
     (isOpen?[["resolved","Mark resolved",true],["closed","Close",false]]:[["open","Reopen",false]]).forEach(([st,label,pri])=>{
       const b=document.createElement("button");b.textContent=label;if(pri)b.className="primary";
       b.onclick=async()=>{try{await jpost("/api/reports/"+encodeURIComponent(r.id)+"/status",{status:st});renderReports();}catch(e){banner(e.message);}};A.appendChild(b);});
     wrap.appendChild(c);
+  });
+}
+const statusLabel=s=>s==="claimed"?"Claimed":s==="pending"?"Pending claim":"Unclaimed";
+const CL_LABEL={pending:"Needs review",approved:"Approved",denied:"Denied",collected:"Collected",expired:"Expired",cancelled:"Cancelled"};
+let claims=[],lost=[],CS="active",counts={claims:0,tips:0};
+function modal(html){const h=$("#modalHost");h.innerHTML='<div class="overlay"><div class="modal" role="dialog">'+html+"</div></div>";return h;}
+async function refreshCounts(){
+  if(!staff)return;
+  try{counts=await api("/api/counts");}catch(e){return;}
+  $("#nClaims").textContent="Claims"+(counts.claims?" ("+counts.claims+")":"");
+  $("#nReports").textContent="Lost reports"+(counts.tips?" ("+counts.tips+")":"");
+}
+
+/* ---- anyone: claim a found item with proof of ownership ---- */
+function openClaim(it){
+  const h=modal(`<h3 style="margin-top:0">Claim: ${esc(it.title)}</h3>
+  <p class="meta2" style="margin:0">Describe something only the owner would know. Staff review every claim before the item is released, and while yours is pending nobody else can claim this item.</p>
+  <label for="cE">Proof of ownership</label><textarea id="cE" placeholder="e.g. lock-screen wallpaper, what is inside, serial number, scratches, stickers, when and where you lost it"></textarea>
+  <label for="cF">Photo proof (optional)</label><input id="cF" type="file" accept="image/*">
+  <div class="grid"><div><label for="cN">Your name</label><input id="cN" maxlength="80"></div><div><label for="cI">Student ID</label><input id="cI" maxlength="30"></div></div>
+  <div class="grid"><div><label for="cM">Email</label><input id="cM" type="email" maxlength="120"></div><div><label for="cP">Phone (optional)</label><input id="cP" type="tel" maxlength="30"></div></div>
+  <input id="cW" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="meta2" id="cMsg"></p><div class="row"><button class="primary" id="cGo">Submit claim</button><button id="cX">Cancel</button></div>`);
+  let blob=null;
+  $("#cF").onchange=async e=>{const f=e.target.files[0];if(f){try{blob=await shrink(f);}catch(x){$("#cMsg").textContent="That image could not be read.";}}};
+  $("#cX").onclick=()=>h.innerHTML="";
+  $("#cGo").onclick=async()=>{
+    const g=id=>$(id).value.trim(),m=$("#cMsg");
+    if(!g("#cE")||!g("#cN")||!g("#cI")||!g("#cM")){m.textContent="Please fill in the proof, your name, student ID and email.";return;}
+    const fd=new FormData();
+    fd.append("evidence",g("#cE"));fd.append("name",g("#cN"));fd.append("student_id",g("#cI"));fd.append("email",g("#cM"));fd.append("phone",g("#cP"));fd.append("website",$("#cW").value);
+    if(blob)fd.append("photo",blob,"proof.jpg");
+    $("#cGo").disabled=true;m.textContent="Sending…";
+    try{
+      const r=await api("/api/items/"+encodeURIComponent(it.id)+"/claim",{method:"POST",body:fd});
+      h.innerHTML='<div class="overlay"><div class="modal"><h3 style="margin-top:0">Claim submitted</h3><p>Your reference number is <strong>'+esc(r.ref)+'</strong>. Keep it with your student ID. You need both to check the result.</p><p class="meta2">The item is now marked “Pending claim”. If staff approve it, you will be told where to collect it.</p><div class="row"><button class="primary" id="cChk">Check status</button><button id="cDone">Done</button></div></div></div>';
+      $("#cDone").onclick=()=>h.innerHTML="";$("#cChk").onclick=()=>{h.innerHTML="";setView("status");};
+      load();
+    }catch(e){m.textContent=e.message;$("#cGo").disabled=false;if(/no longer available/.test(e.message))load();}
+  };
+}
+
+/* ---- anyone: Lost board and "I found this" ---- */
+async function renderLost(){
+  const v=$("#view");
+  try{lost=(await api("/api/lost")).items;}catch(e){banner(e.message);return;}
+  v.innerHTML=`<section class="hero"><div class="in"><h1>Lost board</h1><p>Things students are looking for. If you have seen or found one, let us know. You don’t have to be the owner.</p><div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="lq" type="search" placeholder="Search lost items" aria-label="Search lost items"></div></div></section><div class="in listhead"><span id="lcount"></span><button class="link" id="goRep2">Lost something? Report it</button></div><div id="llist" class="in"></div>`;
+  $("#lq").oninput=drawLost;$("#goRep2").onclick=()=>setView("report");drawLost();
+}
+function drawLost(){
+  const terms=($("#lq")?.value||"").toLowerCase().split(/\s+/).filter(Boolean);
+  const list=lost.filter(r=>{const t=(r.title+" "+r.descr+" "+r.location+" "+(r.keywords||[]).join(" ")).toLowerCase();return terms.every(w=>t.includes(w));});
+  $("#lcount").textContent=list.length+" of "+lost.length+" lost items";
+  const L=$("#llist");
+  if(!list.length){L.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(lost.length?"Nothing matches that search":"No lost items listed")+"</strong><span>"+(lost.length?"Try fewer words.":"Reports students choose to share will appear here.")+"</span></div>";return;}
+  L.innerHTML='<div class="cards"></div>';const wrap=L.firstChild;
+  list.forEach(r=>{
+    const c=document.createElement("div");c.className="card is-held";
+    c.innerHTML='<div class="media">'+(r.image_url?'<img alt="" loading="lazy" src="'+esc(r.image_url)+'">':'<div class="noimg">'+ICON.bag+"</div>")+'<span class="pill"><i></i>Looking for</span><span class="ref">'+esc(r.ref)+'</span></div><div class="body"><h3>'+esc(r.title)+"</h3>"+(r.location?'<p class="meta">'+ICON.pin+"Last seen at "+esc(r.location)+"</p>":"")+'<p class="meta">'+ICON.cal+"Lost "+esc(fmt(r.date_lost))+"</p>"+(r.descr?'<p class="desc">'+esc(r.descr)+"</p>":"")+'<div class="actions"><button class="fnd">I found this</button></div></div>';
+    c.querySelector(".fnd").onclick=()=>openFound(r);wrap.appendChild(c);
+  });
+}
+function openFound(r){
+  const h=modal(`<h3 style="margin-top:0">I found: ${esc(r.title)}</h3>
+  <p class="meta2" style="margin:0">You don’t have to be the owner. Tell us what you know and staff will follow up. Your details are only seen by staff.</p>
+  <label for="fW">Where is it now?</label><select id="fW"><option>I have it with me</option><option>I handed it to security or staff</option><option>I left it where I found it</option><option>I only saw something similar</option></select>
+  <label for="fL">Where did you find it?</label><input id="fL" list="locs4" maxlength="100"><datalist id="locs4">${locOptions("")}</datalist>
+  <label for="fD">Details</label><textarea id="fD" placeholder="What you found, its condition, anything that helps staff check it"></textarea>
+  <label for="fP">Photo (optional)</label><input id="fP" type="file" accept="image/*">
+  <div class="grid"><div><label for="fN">Your name (optional)</label><input id="fN" maxlength="80"></div><div><label for="fC">Email or phone</label><input id="fC" maxlength="120"></div></div>
+  <input id="fH" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="meta2" id="fMsg"></p><div class="row"><button class="primary" id="fGo">Send to staff</button><button id="fX">Cancel</button></div>`);
+  let blob=null;
+  $("#fP").onchange=async e=>{const f=e.target.files[0];if(f){try{blob=await shrink(f);}catch(x){$("#fMsg").textContent="That image could not be read.";}}};
+  $("#fX").onclick=()=>h.innerHTML="";
+  $("#fGo").onclick=async()=>{
+    const g=id=>$(id).value.trim(),m=$("#fMsg");
+    if(g("#fC").length<5||g("#fD").length<10){m.textContent="Please add a way to contact you and a few details.";return;}
+    const fd=new FormData();
+    fd.append("where_now",$("#fW").value);fd.append("location",g("#fL"));fd.append("details",g("#fD"));fd.append("finder_name",g("#fN"));fd.append("contact",g("#fC"));fd.append("website",$("#fH").value);
+    if(blob)fd.append("photo",blob,"found.jpg");
+    $("#fGo").disabled=true;m.textContent="Sending…";
+    try{await api("/api/lost/"+encodeURIComponent(r.id)+"/found",{method:"POST",body:fd});
+      h.innerHTML='<div class="overlay"><div class="modal"><h3 style="margin-top:0">Thank you</h3><p>Staff have been told. They may contact you using the details you gave.</p><button class="primary" id="fOk">Done</button></div></div>';$("#fOk").onclick=()=>h.innerHTML="";
+    }catch(e){m.textContent=e.message;$("#fGo").disabled=false;}
+  };
+}
+
+/* ---- anyone: check a claim or report with reference + student ID ---- */
+function statusHtml(r){
+  if(r.kind==="report"){
+    if(r.status==="open")return r.has_leads?"<strong>Good news.</strong> Someone has told us they found an item that may be yours. Staff will contact you using the details you gave.":"Your report is open. Staff will contact you if a matching item is handed in.";
+    return r.status==="resolved"?"Your report was marked <strong>resolved</strong>.":"Your report has been closed.";
+  }
+  const t="<strong>"+esc(r.item_title)+"</strong>",n=r.note?" <br><span class=\"meta2\">Note from staff: "+esc(r.note)+"</span>":"";
+  return {pending:"Your claim for "+t+" is waiting for staff review. Check back soon.",
+    approved:"<strong>Approved.</strong> Please go to <strong>"+esc(r.pickup_place)+"</strong> to collect "+t+". Bring your student ID."+n,
+    denied:"Your claim for "+t+" was not approved, and the item is available again."+n,
+    collected:t+" has been collected. Thank you.",
+    expired:"Your claim for "+t+" expired before staff could review it. You can claim it again if it is still listed.",
+    cancelled:"The pickup for "+t+" was cancelled by staff."+n}[r.status]||esc(r.status);
+}
+function renderStatus(){
+  $("#view").innerHTML=`<div class="in"><div class="form" style="grid-template-columns:1fr;max-width:620px"><div><h1>Check a claim or report</h1><p class="sub">Enter the reference number you were given and your student ID.</p>
+  <label for="sR">Reference number</label><input id="sR" placeholder="e.g. C-7K3M9P or L-4F9A2" autocapitalize="characters" autocomplete="off">
+  <label for="sI">Student ID</label><input id="sI" autocomplete="off">
+  <div class="row" style="margin-top:14px"><button class="primary" id="sGo">Check status</button><span id="sMsg" class="meta2"></span></div><div id="sOut" class="where" style="margin-top:16px;display:none"></div></div></div></div>`;
+  const go=async()=>{
+    const m=$("#sMsg"),o=$("#sOut");o.style.display="none";m.textContent="";
+    if(!$("#sR").value.trim()||!$("#sI").value.trim()){m.textContent="Please enter both.";return;}
+    try{const r=await jpost("/api/lookup",{ref:$("#sR").value,student_id:$("#sI").value});o.innerHTML=statusHtml(r);o.style.display="block";}
+    catch(e){m.textContent=e.message;}
+  };
+  $("#sGo").onclick=go;$("#sI").onkeydown=e=>{if(e.key==="Enter")go();};
+}
+
+/* ---- staff: review claims ---- */
+async function renderClaims(){
+  try{claims=(await api("/api/claims")).claims;}catch(e){$("#view").innerHTML='<div class="in"><div class="empty"><strong>Could not load claims</strong><span>'+esc(e.message)+"</span></div></div>";return;}
+  drawClaims();refreshCounts();
+}
+async function decide(id,action,place,note){
+  try{await jpost("/api/claims/"+encodeURIComponent(id)+"/decide",{action,place,note});banner("");load();await renderClaims();}
+  catch(e){banner(e.message);}
+}
+function drawClaims(){
+  const v=$("#view"),order={pending:0,approved:1},active=claims.filter(c=>c.status==="pending"||c.status==="approved");
+  const list=(CS==="all"?claims.slice():active).sort((a,b)=>(order[a.status]??2)-(order[b.status]??2));
+  v.innerHTML='<div class="in"><div class="listhead" style="padding-top:28px"><h1 style="margin:0;font-size:1.7rem;color:var(--ink)">Claims</h1><div class="seg" id="cseg"><button data-s="active">Active ('+active.length+')</button><button data-s="all">All ('+claims.length+')</button></div></div><datalist id="pl3">'+HOLD.concat(LOCS).map(x=>"<option>"+esc(x)+"</option>").join("")+'</datalist><div id="clist"></div></div>';
+  v.querySelectorAll("#cseg button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.s===CS));b.onclick=()=>{CS=b.dataset.s;drawClaims();};});
+  const L=$("#clist");
+  if(!list.length){L.innerHTML='<div class="empty">'+ICON.box+"<strong>No active claims</strong><span>Claims submitted on found items will appear here.</span></div>";return;}
+  L.innerHTML='<div class="cards"></div>';const wrap=L.firstChild;
+  list.forEach(c=>{
+    const el=document.createElement("div");el.className="card "+({pending:"is-pending",approved:"is-held",collected:"is-claimed"}[c.status]||"is-x");
+    el.innerHTML='<div class="media">'+(c.item_image?'<img alt="" loading="lazy" src="'+esc(c.item_image)+'">':'<div class="noimg">'+ICON.bag+"</div>")+'<span class="pill"><i></i>'+esc(CL_LABEL[c.status]||c.status)+'</span><span class="ref">'+esc(c.id)+'</span></div><div class="body"><h3>'+esc(c.item_title)+'</h3><p class="meta">'+ICON.pin+esc(c.item_location)+'</p>'+
+    '<p class="meta2 staffinfo">Claimant: '+esc(c.name)+" (ID "+esc(c.student_id)+")<br>"+esc(c.email)+(c.phone?" · "+esc(c.phone):"")+"</p>"+
+    '<p class="desc"><strong>Proof:</strong> '+esc(c.evidence)+"</p>"+(c.image_url?'<img class="proof" alt="Photo proof" loading="lazy" src="'+esc(c.image_url)+'">':"")+'<div class="dec"></div></div>';
+    const D=el.querySelector(".dec");
+    if(c.status==="pending"){
+      D.innerHTML='<label>Where should the owner collect it?</label><input class="pl" list="pl3" placeholder="e.g. Security office, window 2"><label>Note to the claimant (optional)</label><input class="nt" maxlength="300"><div class="actions row" style="margin-top:10px"><button class="primary ap">Approve</button><button class="dn">Deny</button></div>';
+      D.querySelector(".ap").onclick=()=>{const p=D.querySelector(".pl").value.trim();if(!p){banner("Enter where the owner should collect the item.");return;}decide(c.id,"approve",p,D.querySelector(".nt").value);};
+      D.querySelector(".dn").onclick=()=>decide(c.id,"deny","",D.querySelector(".nt").value);
+    }else if(c.status==="approved"){
+      D.innerHTML='<p class="where">Collect at: '+esc(c.pickup_place)+'</p><div class="actions row"><button class="primary cl">Mark collected</button><button class="rl">Release item</button></div>';
+      D.querySelector(".cl").onclick=()=>decide(c.id,"collected","","");D.querySelector(".rl").onclick=()=>decide(c.id,"release","","");
+    }else{D.innerHTML='<p class="meta2">'+esc(CL_LABEL[c.status]||c.status)+(c.handled_by?" by "+esc(c.handled_by):"")+(c.staff_note?": "+esc(c.staff_note):"")+"</p>";}
+    wrap.appendChild(el);
   });
 }
 function match(it){
@@ -335,18 +496,18 @@ function match(it){
 function renderBrowse(){
   const v=$("#view");
   if(!$("#sq")){
-    v.innerHTML=`<section class="hero"><div class="in"><h1>Lost something on campus?</h1><p>Search everything that has been handed in around ${esc(CAMPUS)}.</p>
+    v.innerHTML=`<section class="hero"><div class="in"><h1>Lost something on campus?</h1><p>Search everything that has been handed in around ${esc(CAMPUS)}.</p><p style="margin-top:-14px"><button class="link" id="goStatus" style="padding-left:0">Already submitted a claim or report? Check its status</button></p>
     <div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="sq" type="search" placeholder="Try “blue bottle”, “keys” or “airpods”" aria-label="Search by keyword"></div>
     <div class="filters"><label>Found from<input id="sf" type="date"></label><label>Found until<input id="st" type="date"></label><label>Location<select id="sl"></select></label>
-    <div class="seg" role="group" aria-label="Status"><button data-s="">All</button><button data-s="held">Unclaimed</button><button data-s="claimed">Claimed</button></div></div><div class="stats" id="stats"></div></div></section>
+    <div class="seg" role="group" aria-label="Status"><button data-s="">All</button><button data-s="held">Unclaimed</button><button data-s="pending">Pending</button><button data-s="claimed">Claimed</button></div></div><div class="stats" id="stats"></div></div></section>
     <div class="in listhead"><span id="count"></span><span><button class="link" id="goRep">Can’t find it? Report it lost</button><button class="link" id="clr">Clear filters</button></span></div><div id="results" class="in"></div>`;
     const bind=(id,k)=>$(id).oninput=e=>{F[k]=e.target.value;renderBrowse();};
     bind("#sq","q");bind("#sf","from");bind("#st","to");bind("#sl","loc");
     v.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{F.status=b.dataset.s;renderBrowse();});
     $("#clr").onclick=()=>{F={q:"",from:"",to:"",loc:"",status:""};v.innerHTML="";renderBrowse();};
-    $("#goRep").onclick=()=>setView("report");
+    $("#goRep").onclick=()=>setView("report");$("#goStatus").onclick=()=>setView("status");
   }
-  const wait=items.filter(i=>i.status==="held").length,done=items.length-wait;
+  const wait=items.filter(i=>i.status!=="claimed").length,done=items.length-wait;
   $("#stats").innerHTML='<span class="stat"><i></i><b>'+wait+"</b> waiting to be claimed</span>"+'<span class="stat g"><i></i><b>'+done+"</b> returned to owners</span>";
   $("#sq").value=F.q;$("#sf").value=F.from;$("#st").value=F.to;
   document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.s===F.status)));
@@ -357,19 +518,22 @@ function renderBrowse(){
   if(!list.length){R.innerHTML='<div class="empty">'+ICON.box+"<strong>"+(items.length?"Nothing matches those filters":"The shelves are empty")+"</strong><span>"+(items.length?"Try fewer words, a wider date range, or clear the filters.":"Items logged by staff will appear here.")+"</span></div>";return;}
   R.innerHTML='<div class="cards"></div>';const wrap=R.firstChild;
   list.forEach((it,idx)=>{
-    const c=document.createElement("div");c.className="card"+(fx?" enter":"");if(fx)c.style.setProperty("--d",Math.min(idx,8)*45+"ms");const claimed=it.status==="claimed";
+    const c=document.createElement("div");c.className="card"+(fx?" enter":"");if(fx)c.style.setProperty("--d",Math.min(idx,8)*45+"ms");const claimed=it.status==="claimed",pend=it.status==="pending";
+    const act=staff?(pend?'<button class="rev">Review claim</button>':'<button class="upd">Update status</button>'):(it.status==="held"?'<button class="primary clm">This is mine. Claim it</button>':"");
     const hist=(it.history||[]).slice(-3).map(h=>"<li>"+esc(fmt(h.t.slice(0,10)))+": "+esc(h.text)+(h.by?" ["+esc(h.by)+"]":"")+"</li>").join("");
-    c.classList.add(claimed?"is-claimed":"is-held");
-    c.innerHTML='<div class="media">'+(it.image_url?'<img alt="" loading="lazy" src="'+esc(it.image_url)+'">':'<div class="noimg">'+ICON.bag+'</div>')+'<span class="pill"><i></i>'+(claimed?"Claimed":"Unclaimed")+'</span><span class="ref" title="Quote this number at the desk">No. '+esc(it.id.slice(1,6).toUpperCase())+'</span></div>'+
+    c.classList.add(claimed?"is-claimed":pend?"is-pending":"is-held");
+    c.innerHTML='<div class="media">'+(it.image_url?'<img alt="" loading="lazy" src="'+esc(it.image_url)+'">':'<div class="noimg">'+ICON.bag+'</div>')+'<span class="pill"><i></i>'+statusLabel(it.status)+'</span><span class="ref" title="Quote this number at the desk">No. '+esc(it.id.slice(1,6).toUpperCase())+'</span></div>'+
         '<div class="body"><h3>'+esc(it.title)+'</h3><p class="meta">'+ICON.pin+esc(it.location)+'</p><p class="meta">'+ICON.cal+esc(fmt(it.date_found))+'</p>'+
     (it.descr?'<p class="desc">'+esc(it.descr)+'</p>':"")+
-    '<p class="where">'+(claimed?ICON.check+"Returned to its owner":ICON.shelf+"Held at "+esc(it.held_at))+'</p><div class="chips kws"></div>'+
+    '<p class="where">'+(claimed?ICON.check+"Returned to its owner":pend?ICON.shelf+"A claim is being reviewed":ICON.shelf+"Held at "+esc(it.held_at))+'</p><div class="chips kws"></div>'+
     (staff&&it.reporter_name?'<p class="meta2 staffinfo">Reported by '+esc(it.reporter_name)+" (ID "+esc(it.reporter_id)+") · logged by "+esc(it.logged_by)+"</p>":"")+
     (hist?'<details><summary>History</summary><ul class="hist">'+hist+'</ul></details>':"")+
-    (staff?'<div class="actions"><button class="upd">Update status</button></div>':"")+"</div>";
+    (act?'<div class="actions">'+act+"</div>":"")+"</div>";
     const k=c.querySelector(".kws");
     (it.keywords||[]).forEach(w=>{const s=document.createElement("button");s.className="chip click";s.textContent=w;s.onclick=()=>{F.q=w;renderBrowse();window.scrollTo(0,0);};k.appendChild(s);});
     const u=c.querySelector(".upd");if(u)u.onclick=()=>openUpdate(it);
+    const rv=c.querySelector(".rev");if(rv)rv.onclick=()=>setView("claims");
+    const cb=c.querySelector(".clm");if(cb)cb.onclick=()=>openClaim(it);
     wrap.appendChild(c);
   });
   fx=false;
