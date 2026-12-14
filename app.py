@@ -1,8 +1,8 @@
 """Campus Lost & Found Library: Flask + SQLite."""
 import getpass, json, os, re, secrets, sqlite3, sys, time, uuid
 from collections import Counter
-from datetime import date, datetime, timezone
-from flask import Flask, Response, jsonify, render_template, request, send_from_directory, session
+from datetime import date, datetime, timedelta, timezone
+from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory, session
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -102,18 +102,28 @@ def init_db():
           phone TEXT DEFAULT '', title TEXT NOT NULL, descr TEXT DEFAULT '', location TEXT DEFAULT '',
           date_lost TEXT, keywords TEXT DEFAULT '[]', image_url TEXT DEFAULT '',
           status TEXT DEFAULT 'open', handled_by TEXT DEFAULT '', created TEXT)""",
+        """CREATE TABLE IF NOT EXISTS item_claims(
+          id TEXT PRIMARY KEY, item_id TEXT NOT NULL, name TEXT NOT NULL, student_id TEXT NOT NULL,
+          email TEXT DEFAULT '', phone TEXT DEFAULT '', evidence TEXT DEFAULT '', image_url TEXT DEFAULT '',
+          status TEXT DEFAULT 'pending', pickup_place TEXT DEFAULT '', staff_note TEXT DEFAULT '',
+          handled_by TEXT DEFAULT '', created TEXT, decided TEXT)""",
+        """CREATE TABLE IF NOT EXISTS found_tips(
+          id TEXT PRIMARY KEY, report_id TEXT NOT NULL, finder_name TEXT DEFAULT '', contact TEXT DEFAULT '',
+          where_now TEXT DEFAULT '', location TEXT DEFAULT '', details TEXT DEFAULT '', image_url TEXT DEFAULT '',
+          status TEXT DEFAULT 'new', created TEXT)""",
         f"""CREATE TABLE IF NOT EXISTS photos(name TEXT PRIMARY KEY, data {blob} NOT NULL)""",
     ]
-    new_cols = (("items", "reporter_name"), ("items", "reporter_id"),
-                ("items", "logged_by"), ("claims", "handled_by"))
+    new_cols = (("items", "reporter_name", "TEXT DEFAULT ''"), ("items", "reporter_id", "TEXT DEFAULT ''"),
+                ("items", "logged_by", "TEXT DEFAULT ''"), ("claims", "handled_by", "TEXT DEFAULT ''"),
+                ("lost_reports", "is_public", "INTEGER DEFAULT 0"))
     with db() as con:
         for sql in tables:
             con.execute(sql)
-        for table, col in new_cols:  # upgrade older databases in place, keeping their data
+        for table, col, coltype in new_cols:  # upgrade older databases in place, keeping their data
             if PG:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT ''")
+                con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {coltype}")
             elif col not in [r[1] for r in con.execute(f"PRAGMA table_info({table})")]:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT DEFAULT ''")
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {coltype}")
 
 
 def now():
@@ -175,6 +185,8 @@ def index():
 
 @app.get("/photos/<path:name>")
 def photos(name):
+    if name[:2] in ("C-", "T-") and not session.get("staff"):
+        abort(404)  # claim proof and finder photos are staff-only
     with db() as con:
         r = con.execute("SELECT data FROM photos WHERE name=?", (name,)).fetchone()
     if r:
@@ -212,6 +224,7 @@ def logout():
 @app.get("/api/items")
 def list_items():
     with db() as con:
+        expire_stale(con)
         rows = con.execute("SELECT * FROM items ORDER BY date_found DESC, created DESC").fetchall()
     return jsonify(items=[row_to_item(r, bool(session.get("staff"))) for r in rows])
 
@@ -277,6 +290,8 @@ def set_status(item_id):
         r = con.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
         if not r:
             return jsonify(error="Item not found"), 404
+        if r["status"] == "pending":
+            return jsonify(error="This item has an active claim. Review it in the Claims tab first."), 409
         history = json.loads(r["history"] or "[]")
         held_at = r["held_at"]
         if status == "claimed":
@@ -289,6 +304,230 @@ def set_status(item_id):
             history.append({"t": now(), "by": session["staff"], "text": f"Now held at {held_at}" + (f" ({note})" if note else "")})
         con.execute("UPDATE items SET status=?, held_at=?, history=? WHERE id=?",
                     (status, held_at, json.dumps(history), item_id))
+    return jsonify(ok=True)
+
+
+CLAIM_DAYS = int(os.environ.get("CLAIM_DAYS", "7"))   # unreviewed claims expire and unlock the item
+CLAIM_LIMIT, FOUND_LIMIT, LOOKUP_LIMIT = 3, 5, 20     # per visitor per hour
+REF_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+EMAIL_RE = r"[^@\s]+@[^@\s]+\.[^@\s]+"
+
+
+def rate_limited(bucket, limit):
+    key, t = (bucket, request.remote_addr or "?"), time.time()
+    hits = [x for x in _hits.get(key, []) if t - x < 3600]
+    if len(hits) >= limit:
+        _hits[key] = hits
+        return True
+    _hits[key] = hits + [t]
+    return False
+
+
+def refund_hit(bucket):
+    h = _hits.get((bucket, request.remote_addr or "?"))
+    if h:
+        h.pop()
+
+
+def new_ref(prefix):
+    return prefix + "".join(secrets.choice(REF_CHARS) for _ in range(6))
+
+
+def read_jpeg(file):
+    if not file:
+        return None, None
+    data = file.read()
+    if not data.startswith(b"\xff\xd8\xff"):
+        return None, "Photo must be a JPEG"
+    if len(data) > 2 * 1024 * 1024:
+        return None, "Photo is too large (2 MB maximum)"
+    return data, None
+
+
+def add_history(con, item_id, text, by=""):
+    r = con.execute("SELECT history FROM items WHERE id=?", (item_id,)).fetchone()
+    if r:
+        h = json.loads(r["history"] or "[]")
+        h.append({"t": now(), "by": by, "text": text})
+        con.execute("UPDATE items SET history=? WHERE id=?", (json.dumps(h), item_id))
+
+
+def expire_stale(con):
+    """Claims nobody reviewed in CLAIM_DAYS expire, so an item is never locked forever."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=CLAIM_DAYS)).isoformat()
+    for r in con.execute("SELECT id,item_id FROM item_claims WHERE status='pending' AND created < ?",
+                         (cutoff,)).fetchall():
+        con.execute("UPDATE item_claims SET status='expired', decided=? WHERE id=?", (now(), r["id"]))
+        con.execute("UPDATE items SET status='held' WHERE id=? AND status='pending'", (r["item_id"],))
+        add_history(con, r["item_id"], "Claim expired without review; the item is available again")
+
+
+# ---------------- claims on found items (anyone can submit, staff decide) ----------------
+@app.post("/api/items/<item_id>/claim")
+def claim_item(item_id):
+    f = request.form
+    if f.get("website"):  # honeypot
+        return jsonify(ref="C-000000")
+    name, sid = clip(f.get("name"), 80), clip(f.get("student_id"), 30)
+    email, phone, evidence = clip(f.get("email"), 120), clip(f.get("phone"), 30), clip(f.get("evidence"), 2000)
+    if not (name and sid and email and evidence):
+        return jsonify(error="Name, student ID, email and proof of ownership are required"), 400
+    if not re.fullmatch(r"[A-Za-z0-9-]{3,30}", sid):
+        return jsonify(error="Student ID can only use letters, numbers and dashes"), 400
+    if not re.fullmatch(EMAIL_RE, email):
+        return jsonify(error="Please enter a valid email address"), 400
+    if len(evidence) < 20:
+        return jsonify(error="Please describe the item in more detail (at least 20 characters)"), 400
+    photo_data, err = read_jpeg(request.files.get("photo"))
+    if err:
+        return jsonify(error=err), 400
+    if rate_limited("claim", CLAIM_LIMIT):
+        return jsonify(error="Too many claims from this connection. Please try again later."), 429
+    cid = new_ref("C-")
+    with db() as con:
+        expire_stale(con)
+        # atomic lock: only succeeds if nobody else holds the item right now
+        if con.execute("UPDATE items SET status='pending' WHERE id=? AND status='held'", (item_id,)).rowcount != 1:
+            refund_hit("claim")  # a blocked attempt shouldn't use up the visitor's limit
+            return jsonify(error="This item is no longer available to claim. It may already have a pending claim."), 409
+        if photo_data:
+            con.execute("INSERT INTO photos(name,data) VALUES(?,?)", (cid + ".jpg", photo_data))
+        con.execute("INSERT INTO item_claims(id,item_id,name,student_id,email,phone,evidence,image_url,status,created)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (cid, item_id, name, sid, email, phone, evidence,
+                     f"/photos/{cid}.jpg" if photo_data else "", "pending", now()))
+        add_history(con, item_id, "Claim submitted; waiting for staff review")
+    return jsonify(ref=cid)
+
+
+@app.post("/api/lookup")  # anonymous claimants and reporters check progress with reference + student ID
+def lookup():
+    if rate_limited("lookup", LOOKUP_LIMIT):
+        return jsonify(error="Too many lookups. Please try again later."), 429
+    j = request.get_json(silent=True) or {}
+    ref, sid = clip(j.get("ref"), 20).upper(), clip(j.get("student_id"), 30).lower()
+    miss = (jsonify(error="No match. Check the reference number and student ID."), 404)
+    with db() as con:
+        expire_stale(con)
+        if ref.startswith("C-"):
+            r = con.execute("SELECT c.*, i.title AS item_title FROM item_claims c JOIN items i ON i.id=c.item_id"
+                            " WHERE c.id=?", (ref,)).fetchone()
+            if r and r["student_id"].lower() == sid:
+                return jsonify(kind="claim", status=r["status"], item_title=r["item_title"],
+                               pickup_place=r["pickup_place"] or "", note=r["staff_note"] or "",
+                               decided=(r["decided"] or "")[:10])
+        elif ref.startswith("L-"):
+            for r in con.execute("SELECT id,title,status FROM lost_reports WHERE lower(student_id)=?", (sid,)).fetchall():
+                if "L-" + r["id"][1:6].upper() == ref:
+                    n = con.execute("SELECT COUNT(*) AS n FROM found_tips WHERE report_id=?", (r["id"],)).fetchone()["n"]
+                    return jsonify(kind="report", status=r["status"], title=r["title"], has_leads=n > 0)
+    return miss
+
+
+@app.get("/api/counts")
+@staff_only
+def counts():
+    with db() as con:
+        expire_stale(con)
+        a = con.execute("SELECT COUNT(*) AS n FROM item_claims WHERE status='pending'").fetchone()["n"]
+        b = con.execute("SELECT COUNT(*) AS n FROM found_tips WHERE status='new'").fetchone()["n"]
+    return jsonify(claims=a, tips=b)
+
+
+@app.get("/api/claims")
+@staff_only
+def list_claims():
+    with db() as con:
+        expire_stale(con)
+        rows = con.execute("SELECT c.*, i.title AS item_title, i.image_url AS item_image, i.location AS item_location"
+                           " FROM item_claims c JOIN items i ON i.id=c.item_id ORDER BY c.created DESC").fetchall()
+    return jsonify(claims=[dict(r) for r in rows])
+
+
+@app.post("/api/claims/<cid>/decide")
+@staff_only
+def decide_claim(cid):
+    j = request.get_json(silent=True) or {}
+    action, place, note = j.get("action"), clip(j.get("place"), 120), clip(j.get("note"), 300)
+    by = session["staff"]
+    with db() as con:
+        c = con.execute("SELECT * FROM item_claims WHERE id=?", (cid,)).fetchone()
+        if not c:
+            return jsonify(error="Claim not found"), 404
+        st, item = c["status"], c["item_id"]
+        if action == "approve" and st == "pending":
+            if not place:
+                return jsonify(error="Enter where the owner should collect the item"), 400
+            con.execute("UPDATE item_claims SET status='approved', pickup_place=?, staff_note=?, handled_by=?, decided=?"
+                        " WHERE id=?", (place, note, by, now(), cid))
+            add_history(con, item, "Claim approved; waiting for the owner to collect it", by)
+        elif (action == "deny" and st == "pending") or (action == "release" and st == "approved"):
+            con.execute("UPDATE item_claims SET status=?, staff_note=?, handled_by=?, decided=? WHERE id=?",
+                        ("denied" if action == "deny" else "cancelled", note, by, now(), cid))
+            con.execute("UPDATE items SET status='held' WHERE id=? AND status='pending'", (item,))
+            add_history(con, item, "Claim not approved; the item is available again" if action == "deny"
+                        else "Pickup cancelled; the item is available again", by)
+        elif action == "collected" and st == "approved":
+            con.execute("UPDATE item_claims SET status='collected', handled_by=?, decided=? WHERE id=?", (by, now(), cid))
+            con.execute("UPDATE items SET status='claimed' WHERE id=?", (item,))
+            con.execute("INSERT INTO claims(item_id,claimed_by,created,handled_by) VALUES(?,?,?,?)",
+                        (item, f"{c['name']} (ID {c['student_id']})", now(), by))
+            add_history(con, item, "Collected by the owner", by)
+        else:
+            return jsonify(error="That action isn't available for this claim"), 409
+    return jsonify(ok=True)
+
+
+# ---------------- public Lost board + "I found this" tips ----------------
+@app.get("/api/lost")
+def lost_board():
+    with db() as con:
+        rows = con.execute("SELECT id,title,descr,location,date_lost,keywords,image_url FROM lost_reports"
+                           " WHERE is_public=1 AND status='open' ORDER BY created DESC").fetchall()
+    out = []
+    for r in rows:  # no names, IDs or contact details here
+        d = dict(r)
+        d["keywords"] = json.loads(d["keywords"] or "[]")
+        d["ref"] = "L-" + d["id"][1:6].upper()
+        out.append(d)
+    return jsonify(items=out)
+
+
+@app.post("/api/lost/<rid>/found")
+def found_tip(rid):
+    f = request.form
+    if f.get("website"):
+        return jsonify(ok=True)
+    finder, contact = clip(f.get("finder_name"), 80), clip(f.get("contact"), 120)
+    where_now, loc, details = clip(f.get("where_now"), 100), clip(f.get("location"), 100), clip(f.get("details"), 1000)
+    if len(contact) < 5 or len(details) < 10:
+        return jsonify(error="Please add a way to contact you and a few details (at least 10 characters)"), 400
+    photo_data, err = read_jpeg(request.files.get("photo"))
+    if err:
+        return jsonify(error=err), 400
+    if rate_limited("found", FOUND_LIMIT):
+        return jsonify(error="Too many reports from this connection. Please try again later."), 429
+    tid = new_ref("T-")
+    with db() as con:
+        if not con.execute("SELECT id FROM lost_reports WHERE id=? AND is_public=1 AND status='open'", (rid,)).fetchone():
+            return jsonify(error="That lost item is no longer listed"), 404
+        if photo_data:
+            con.execute("INSERT INTO photos(name,data) VALUES(?,?)", (tid + ".jpg", photo_data))
+        con.execute("INSERT INTO found_tips(id,report_id,finder_name,contact,where_now,location,details,image_url,status,created)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (tid, rid, finder, contact, where_now, loc, details,
+                     f"/photos/{tid}.jpg" if photo_data else "", "new", now()))
+    return jsonify(ok=True)
+
+
+@app.post("/api/tips/<tid>/status")
+@staff_only
+def tip_status(tid):
+    st = (request.get_json(silent=True) or {}).get("status")
+    if st not in ("new", "handled"):
+        return jsonify(error="Invalid status"), 400
+    with db() as con:
+        con.execute("UPDATE found_tips SET status=? WHERE id=?", (st, tid))
     return jsonify(ok=True)
 
 
@@ -341,9 +580,10 @@ def add_report():
         if photo_data:
             con.execute("INSERT INTO photos(name,data) VALUES(?,?)", (rid + ".jpg", photo_data))
         con.execute("INSERT INTO lost_reports(id,name,student_id,email,phone,title,descr,location,date_lost,"
-                    "keywords,image_url,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "keywords,image_url,status,created,is_public) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (rid, name, sid, email, phone, title, descr, loc, d,
-                     json.dumps(make_keywords(title, descr)), image_url, "open", now()))
+                     json.dumps(make_keywords(title, descr)), image_url, "open", now(),
+                     1 if f.get("is_public") == "1" else 0))
     return jsonify(ref="L-" + rid[1:6].upper())
 
 
@@ -353,6 +593,7 @@ def list_reports():
     with db() as con:
         reps = con.execute("SELECT * FROM lost_reports ORDER BY created DESC").fetchall()
         held = con.execute("SELECT id,title,location,keywords FROM items WHERE status='held'").fetchall()
+        tips = con.execute("SELECT * FROM found_tips ORDER BY created DESC").fetchall()
     pool = [(h, set(json.loads(h["keywords"] or "[]")) | set(re.findall(r"[a-z0-9]+", h["title"].lower())))
             for h in held]
     out = []
@@ -363,6 +604,7 @@ def list_reports():
         scored = sorted(((len(kws & k), h) for h, k in pool if kws & k), key=lambda x: -x[0])[:3]
         d["matches"] = [{"id": h["id"], "title": h["title"], "location": h["location"]} for _, h in scored]
         d["ref"] = "L-" + d["id"][1:6].upper()
+        d["tips"] = [dict(t) for t in tips if t["report_id"] == d["id"]]
         out.append(d)
     return jsonify(reports=out)
 
